@@ -895,7 +895,7 @@
     // irregular para no coincidir con contenidos que se repiten en ciclos (p. ej. cada segundo).
     const uniq = [];
     for (let i = 0; i < frames.length; i++) if (!i || (frames[i] !== frames[i - 1] && !sameBytes(frames[i].fp, frames[i - 1].fp))) uniq.push(frames[i]);
-    const M = Math.min(24, uniq.length);
+    const M = Math.min(8, uniq.length);
     const sample = Array.from({ length: M }, (_, i) => uniq[Math.min(uniq.length - 1, Math.floor(((i + ((i * 0.618) % 1)) * uniq.length) / M))]);
     const sampleBytes = {};
     let done = 0;
