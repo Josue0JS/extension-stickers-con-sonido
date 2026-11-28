@@ -28,7 +28,15 @@
     },
     {
       "matches": ["https://web.whatsapp.com/*"],
-      "js": ["src/logger.js", "src/convert.js", "src/wa.js", "src/ui.js", "src/main.js"],
+      "js": [
+        "lib/mp4box.bundle.js",
+        "src/logger.js",
+        "src/decoder.js",
+        "src/convert.js",
+        "src/wa.js",
+        "src/ui.js",
+        "src/main.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     }

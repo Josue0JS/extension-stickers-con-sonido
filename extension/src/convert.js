@@ -224,6 +224,77 @@
   // La reproducción queda como respaldo si un salto se atasca.
   async function captureFrames(file, start, dur, fps, side, mode, onProgress, signal, method = "reproduccion") {
     const t0 = performance.now();
+
+    // Nuevo motor de captura directa con WebCodecs.
+    if (
+      WAAS.decoder?.isSupported() &&
+      /\.mp4$/i.test(file.name || "") &&
+      start === 0 &&
+      dur <= 10
+    ) {
+      try {
+        const res = await WAAS.decoder.capture(
+          file,
+          start,
+          dur,
+          fps,
+          makeSnapper(side, mode),
+          onProgress,
+          signal
+        );
+
+        const frames = [];
+        const cache = new Map();
+
+        for (const s of res.slots) {
+          if (!cache.has(s)) {
+            cache.set(s, {
+              bmp: await s.bmpPromise,
+              fp: s.fp
+            });
+          }
+
+          frames.push(cache.get(s));
+        }
+
+        let unique = 0;
+
+        for (let i = 0; i < frames.length; i++) {
+          if (
+            i === 0 ||
+            !sameBytes(
+              frames[i].fp,
+              frames[i - 1].fp
+            )
+          ) {
+            unique++;
+          }
+        }
+
+        log("info", "video:cuadros", {
+          metodo: "webcodecs",
+          cuadros: frames.length,
+          distintos: unique,
+          mostrados: res.presented,
+          fpsCaptura: fps,
+          ladoCaptura: side,
+          ms: Math.round(performance.now() - t0)
+        });
+
+        return frames;
+
+      } catch (error) {
+        if (error.name === "AbortError") {
+          throw error;
+        }
+
+        log("warn", "video:captura-respaldo", {
+          fallo: "webcodecs",
+          motivo: String(error.message || error)
+        });
+      }
+    }
+
     let v = await loadVideo(file);
     try {
       if (!v.videoWidth || !v.videoHeight) throw new Error("El video no tiene imagen (¿es solo audio?)");
