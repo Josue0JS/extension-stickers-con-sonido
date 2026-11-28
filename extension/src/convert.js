@@ -972,7 +972,7 @@
     let done = 0;
     for (const side of sides) {
       sampleBytes[side] = {};
-      for (const q of [Q_BY_SIDE[side], 0.35, Q_MIN]) {
+      for (const q of [Q_BY_SIDE[side], Q_MIN]) {
         if (sampleBytes[side][q] != null) continue;
         const enc = await encodeMany(sample.map((f) => f.bmp), q, side, signal);
         sampleBytes[side][q] = enc.reduce((a, e) => a + e.payload.length, 0) / sample.length;

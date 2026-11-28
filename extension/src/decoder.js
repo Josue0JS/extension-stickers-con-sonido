@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -16,10 +15,7 @@
 
   function checkAbort(signal) {
     if (signal?.aborted) {
-      throw new DOMException(
-        "Cancelado por el usuario",
-        "AbortError"
-      );
+      throw new DOMException("Cancelado por el usuario", "AbortError");
     }
   }
 
@@ -55,12 +51,9 @@
 
           const trak = mp4.getTrackById(track.id);
 
-          const entries =
-            trak.mdia.minf.stbl.stsd.entries;
+          const entries = trak.mdia.minf.stbl.stsd.entries;
 
-          const avcC = entries.find(
-            (entry) => entry.avcC
-          )?.avcC;
+          const avcC = entries.find((entry) => entry.avcC)?.avcC;
 
           if (!avcC) {
             throw new Error("No se encontró avcC");
@@ -69,7 +62,7 @@
           const stream = new MP4Box.DataStream(
             undefined,
             0,
-            MP4Box.DataStream.BIG_ENDIAN
+            MP4Box.DataStream.BIG_ENDIAN,
           );
 
           avcC.write(stream);
@@ -77,14 +70,10 @@
           description = new Uint8Array(
             stream.buffer,
             8,
-            stream.position - 8
+            stream.position - 8,
           ).slice();
 
-          mp4.setExtractionOptions(
-            track.id,
-            null,
-            { nbSamples: 100 }
-          );
+          mp4.setExtractionOptions(track.id, null, { nbSamples: 100 });
 
           mp4.start();
         } catch (error) {
@@ -111,7 +100,7 @@
         resolve({
           track,
           description,
-          samples
+          samples,
         });
       } catch (error) {
         reject(error);
@@ -119,55 +108,41 @@
     });
   }
 
-  async function capture(
-    file,
-    start,
-    dur,
-    fps,
-    snap,
-    onProgress,
-    signal
-  ) {
+  async function capture(file, start, dur, fps, snap, onProgress, signal) {
     if (!isSupported()) {
       throw new Error("WebCodecs no disponible");
     }
 
     const begin = performance.now();
 
-    const { track, description, samples } =
-      await demux(file, signal);
+    const { track, description, samples } = await demux(file, signal);
 
     const config = {
       codec: track.codec,
       codedWidth: track.video.width,
       codedHeight: track.video.height,
-      description
+      description,
     };
 
-    const support =
-      await VideoDecoder.isConfigSupported(config);
+    const support = await VideoDecoder.isConfigSupported(config);
 
     if (!support.supported) {
       throw new Error("Configuración no soportada");
     }
 
-    const count = Math.max(
-      1,
-      Math.round(dur * fps)
-    );
+    const count = Math.max(1, Math.round(dur * fps));
 
     const targets = Array.from(
       { length: count },
-      (_, i) => start + (i + 0.5) / fps
+      (_, i) => start + (i + 0.5) / fps,
     );
 
     const slots = [];
     const snapshots = new Set();
 
     const origin = samples.reduce(
-      (min, sample) =>
-        Math.min(min, sample.cts / sample.timescale),
-      Infinity
+      (min, sample) => Math.min(min, sample.cts / sample.timescale),
+      Infinity,
     );
 
     let decoder;
@@ -183,23 +158,16 @@
           try {
             checkAbort(signal);
 
-            const time =
-              frame.timestamp / 1e6 - origin;
+            const time = frame.timestamp / 1e6 - origin;
 
             if (time < lastTime) {
-              throw new Error(
-                "Fotogramas fuera de orden"
-              );
+              throw new Error("Fotogramas fuera de orden");
             }
 
             lastTime = time;
             presented++;
 
-            while (
-              next < count &&
-              targets[next] < time &&
-              previous
-            ) {
+            while (next < count && targets[next] < time && previous) {
               previous.used = true;
               slots[next++] = previous;
             }
@@ -209,7 +177,7 @@
             if (previous && !previous.used) {
               previous.bmpPromise.then(
                 (bmp) => bmp.close(),
-                () => {}
+                () => {},
               );
 
               snapshots.delete(previous);
@@ -219,10 +187,7 @@
             snapshots.add(previous);
 
             if (onProgress && presented % 10 === 0) {
-              onProgress(
-                `Decodificando ${next}/${count}`,
-                next / count
-              );
+              onProgress(`Decodificando ${next}/${count}`, next / count);
             }
           } catch (error) {
             failure = error;
@@ -233,7 +198,7 @@
 
         error(error) {
           failure = error;
-        }
+        },
       });
 
       decoder.configure(support.config);
@@ -244,10 +209,8 @@
         if (failure) throw failure;
         if (next >= count) break;
 
-        while (decoder.decodeQueueSize >= 8) {
-          await new Promise(
-            (resolve) => setTimeout(resolve, 5)
-          );
+        while (decoder.decodeQueueSize >= 16) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
 
           checkAbort(signal);
 
@@ -258,17 +221,12 @@
           new EncodedVideoChunk({
             type: sample.is_sync ? "key" : "delta",
 
-            timestamp: Math.round(
-              sample.cts * 1e6 / sample.timescale
-            ),
+            timestamp: Math.round((sample.cts * 1e6) / sample.timescale),
 
-            duration: Math.round(
-              sample.duration * 1e6 /
-              sample.timescale
-            ),
+            duration: Math.round((sample.duration * 1e6) / sample.timescale),
 
-            data: sample.data
-          })
+            data: sample.data,
+          }),
         );
       }
 
@@ -299,18 +257,18 @@
         muestras: samples.length,
         decodificados: presented,
         cuadros: slots.length,
-        ms: Math.round(performance.now() - begin)
+        ms: Math.round(performance.now() - begin),
       });
 
       return {
         slots,
-        presented
+        presented,
       };
     } catch (error) {
       for (const item of snapshots) {
         item.bmpPromise.then(
           (bmp) => bmp.close(),
-          () => {}
+          () => {},
         );
       }
 
@@ -324,10 +282,10 @@
 
   WAAS.decoder = {
     isSupported,
-    capture
+    capture,
   };
 
   WAAS.log?.("info", "decoder:diagnostico", {
-    disponible: isSupported()
+    disponible: isSupported(),
   });
 })();
