@@ -688,7 +688,15 @@
       }
       // Compensación de desfase: el primer cuadro se muestra syncMs más, para que la imagen espere al audio.
       if (syncMs > 0 && !still) out[0] = { ...out[0], durationMs: out[0].durationMs + syncMs };
-      const bytes = still ? buildStillWebp(out[0], exifWhatsApp(exifMeta), side) : buildAnimatedWebp(out, exifWhatsApp(exifMeta), side);
+      const resolvedMeta = await exifMeta;
+
+      checkAbort(signal);
+
+      const exif = exifWhatsApp(resolvedMeta);
+
+      const bytes = still
+        ? buildStillWebp(out[0], exif, side)
+        : buildAnimatedWebp(out, exif, side);
       attempts.push({ q, bytes: bytes.length, cuadros: out.length });
       best = { bytes, side, fps, q, frames: out.length };
       if (bytes.length <= maxBytes) break;
@@ -1096,21 +1104,108 @@
     // Audio: la tasa de bits baja en clips largos para no pasar de 1 MB (límite de WhatsApp).
     const bitrate = Math.max(12000, Math.min(32000, Math.floor((0.9 * MAX_AUDIO_BYTES * 8) / A.dur)));
     if ((bitrate / 8) * A.dur > 0.97 * MAX_AUDIO_BYTES) throw new Error(`Con ${Math.round(A.dur)} s el audio no cabe en 1 MB (límite de WhatsApp). Máximo unos ${Math.floor((0.9 * MAX_AUDIO_BYTES * 8) / 12000 / 60)} minutos.`);
-    prog("Extrayendo audio…", 0);
-    // Un audio aparte se corta donde el usuario quiera: se suaviza el corte para evitar clics.
-    const pcm = await extractAudio(A.file, A.start, A.dur, A.file !== an.visual.file ? 8 : 0);
-    checkAbort(signal);
-    prog("Codificando audio…", 0.05);
-    const { packets, preSkip, config } = await encodeOpus(pcm, bitrate);
-    const ogg = buildOggOpus(packets, preSkip, pcm.length);
-    if (ogg.length > MAX_AUDIO_BYTES) throw new Error(`El audio pesa ${Math.round(ogg.length / 1000)} KB (máximo 1000 KB)`);
-    const soundSha = await sha256b64(ogg);
-    const oggCheck = await verifyOgg(ogg);
-    log(oggCheck.ok ? "info" : "error", "audio:ogg", { bytes: ogg.length, paquetes: packets.length, preSkip, config, verificacion: oggCheck, soundSha256: soundSha });
-    if (!oggCheck.ok) throw new Error("El audio generado no se puede reproducir: " + oggCheck.error);
+    prog("Procesando audio y video…", 0);
 
-    const exifMeta = await stickerMeta({ packName, publisher, soundSha });
-    const w = await encodeWebp(an, side, fps, exifMeta, { onProgress: prog, signal, syncMs, still });
+    const parallelStart = performance.now();
+
+    const audioTask = (async () => {
+      const pcm = await extractAudio(
+        A.file,
+        A.start,
+        A.dur,
+        A.file !== an.visual.file ? 8 : 0
+      );
+
+      checkAbort(signal);
+
+      const { packets, preSkip, config } =
+        await encodeOpus(pcm, bitrate);
+
+      const ogg = buildOggOpus(
+        packets,
+        preSkip,
+        pcm.length
+      );
+
+      if (ogg.length > MAX_AUDIO_BYTES) {
+        throw new Error(
+          `El audio pesa ${Math.round(ogg.length / 1000)} KB (máximo 1000 KB)`
+        );
+      }
+
+      const soundSha = await sha256b64(ogg);
+      const oggCheck = await verifyOgg(ogg);
+
+      log(oggCheck.ok ? "info" : "error", "audio:ogg", {
+        bytes: ogg.length,
+        paquetes: packets.length,
+        preSkip,
+        config,
+        verificacion: oggCheck,
+        soundSha256: soundSha
+      });
+
+      if (!oggCheck.ok) {
+        throw new Error(
+          "El audio generado no se puede reproducir: " +
+          oggCheck.error
+        );
+      }
+
+      checkAbort(signal);
+
+      const exifMeta = await stickerMeta({
+        packName,
+        publisher,
+        soundSha
+      });
+
+      return { ogg, soundSha, exifMeta };
+    })();
+
+    const metaTask = audioTask.then(
+      (result) => result.exifMeta
+    );
+
+    metaTask.catch(() => { });
+
+    const videoTask = encodeWebp(
+      an,
+      side,
+      fps,
+      metaTask,
+      {
+        onProgress: prog,
+        signal,
+        syncMs,
+        still
+      }
+    );
+
+    const [audioResult, videoResult] =
+      await Promise.allSettled([
+        audioTask,
+        videoTask
+      ]);
+
+    if (audioResult.status === "rejected") {
+      throw audioResult.reason;
+    }
+
+    if (videoResult.status === "rejected") {
+      throw videoResult.reason;
+    }
+
+    const { ogg, soundSha, exifMeta } =
+      audioResult.value;
+
+    const w = videoResult.value;
+
+    checkAbort(signal);
+
+    log("info", "crear:paralelo", {
+      ms: Math.round(performance.now() - parallelStart)
+    });
     const info = {
       tipo: an.visual.kind, ajuste: an.fit, modoPaquete: !!an.pack,
       duracion: dur, duracionAudio: A.dur, segundosAudio: Math.max(1, Math.round(A.dur)),
