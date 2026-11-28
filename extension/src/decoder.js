@@ -148,15 +148,31 @@
     let decoder;
     let failure;
     let previous = null;
+    let previousFrame = null;
+    let snapshotsCreated = 0;
     let presented = 0;
     let next = 0;
     let lastTime = -Infinity;
+    function materializePrevious() {
+      if (!previous && previousFrame) {
+        previous = snap(previousFrame);
+        snapshots.add(previous);
+        snapshotsCreated++;
+
+        previousFrame.close();
+        previousFrame = null;
+      }
+
+      return previous;
+    }
 
     try {
       decoder = new VideoDecoder({
         output(frame) {
           try {
             checkAbort(signal);
+
+            if (failure) return;
 
             const time = frame.timestamp / 1e6 - origin;
 
@@ -167,27 +183,32 @@
             lastTime = time;
             presented++;
 
-            while (next < count && targets[next] < time && previous) {
-              previous.used = true;
-              slots[next++] = previous;
+            while (
+              next < count &&
+              targets[next] < time &&
+              (previous || previousFrame)
+            ) {
+              const item = materializePrevious();
+
+              item.used = true;
+              slots[next++] = item;
             }
 
             if (next >= count) return;
 
-            if (previous && !previous.used) {
-              previous.bmpPromise.then(
-                (bmp) => bmp.close(),
-                () => {},
-              );
-
-              snapshots.delete(previous);
+            if (previousFrame) {
+              previousFrame.close();
+              previousFrame = null;
             }
 
-            previous = snap(frame);
-            snapshots.add(previous);
+            previous = null;
+            previousFrame = frame.clone();
 
             if (onProgress && presented % 10 === 0) {
-              onProgress(`Decodificando ${next}/${count}`, next / count);
+              onProgress(
+                `Decodificando ${next}/${count}`,
+                next / count
+              );
             }
           } catch (error) {
             failure = error;
@@ -209,13 +230,15 @@
         if (failure) throw failure;
         if (next >= count) break;
 
-        while (decoder.decodeQueueSize >= 16) {
+        while (decoder.decodeQueueSize >= 16 && next < count) {
           await new Promise((resolve) => setTimeout(resolve, 0));
 
           checkAbort(signal);
 
           if (failure) throw failure;
         }
+
+        if (next >= count) break;
 
         decoder.decode(
           new EncodedVideoChunk({
@@ -236,19 +259,17 @@
 
       checkAbort(signal);
 
-      if (!previous) {
-        throw new Error("No se decodificaron cuadros");
-      }
+      if (next < count) {
+        const item = materializePrevious();
 
-      while (next < count) {
-        previous.used = true;
-        slots[next++] = previous;
-      }
+        if (!item) {
+          throw new Error("No se decodificaron cuadros");
+        }
 
-      if (previous && !previous.used) {
-        const bmp = await previous.bmpPromise;
-        bmp.close();
-        snapshots.delete(previous);
+        while (next < count) {
+          item.used = true;
+          slots[next++] = item;
+        }
       }
 
       WAAS.log?.("info", "decoder:resultado", {
@@ -258,6 +279,8 @@
         decodificados: presented,
         cuadros: slots.length,
         ms: Math.round(performance.now() - begin),
+        bitmapsCreados: snapshotsCreated,
+        bitmapsEvitados: presented - snapshotsCreated,
       });
 
       return {
@@ -268,12 +291,16 @@
       for (const item of snapshots) {
         item.bmpPromise.then(
           (bmp) => bmp.close(),
-          () => {},
+          () => { },
         );
       }
 
       throw error;
     } finally {
+      if (previousFrame) {
+        previousFrame.close();
+        previousFrame = null;
+      }
       if (decoder && decoder.state !== "closed") {
         decoder.close();
       }
