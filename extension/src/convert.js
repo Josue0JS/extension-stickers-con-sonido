@@ -446,13 +446,48 @@
   // segundos. Si dur es mayor, la animación se repite ("repetir") o se queda en su último cuadro.
   function fitTimeline(captured, capDur, dur, fps, fit) {
     const n = Math.max(1, Math.round(dur * fps));
+
     if (n === captured.length) return captured;
+
     const out = new Array(n);
+
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / fps;
-      const tv = fit === "repetir" ? t % capDur : Math.min(t, capDur);
-      out[i] = captured[Math.max(0, Math.min(captured.length - 1, Math.floor(tv * fps)))];
+
+      const tv =
+        fit === "repetir"
+          ? t % capDur
+          : Math.min(t, capDur);
+
+      out[i] = captured[
+        Math.max(
+          0,
+          Math.min(
+            captured.length - 1,
+            Math.floor(tv * fps)
+          )
+        )
+      ];
     }
+
+    const retained = new Set(out);
+    const retainedBitmaps = new Set(out.map(f => f.bmp));
+
+    let released = 0;
+
+    for (const f of new Set(captured)) {
+      if (!retained.has(f) && !retainedBitmaps.has(f.bmp)) {
+        f.bmp.close();
+        released++;
+      }
+    }
+
+    log("info", "memoria:timeline", {
+      originales: captured.length,
+      finales: out.length,
+      liberados: released
+    });
+
     return out;
   }
 
@@ -507,22 +542,78 @@
 
   // Codifica varios cuadros a la vez (convertToBlob trabaja en hilos aparte): ~3-4 veces más rápido
   // que esperar cada cuadro antes de empezar el siguiente. Devuelve los resultados en el mismo orden.
-  const ENC_POOL = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
-  async function encodeMany(bitmaps, quality, side, signal, onDone) {
+  const DEVICE_RAM = navigator.deviceMemory || 4;
+  const CPU_THREADS = navigator.hardwareConcurrency || 4;
+
+  const ENC_POOL = Math.max(
+    1,
+    Math.min(
+      DEVICE_RAM <= 4 ? 2 : DEVICE_RAM <= 8 ? 4 : 6,
+      CPU_THREADS - 1
+    )
+  );
+  async function encodeMany(
+    bitmaps,
+    quality,
+    side,
+    signal,
+    onDone
+  ) {
     const out = new Array(bitmaps.length);
-    let next = 0, done = 0;
+
+    let next = 0;
+    let done = 0;
+    let stopped = false;
+
     const worker = async () => {
       const canvas = new OffscreenCanvas(side, side);
       const ctx = canvas.getContext("2d");
-      for (; ;) {
-        checkAbort(signal);
-        const i = next++;
-        if (i >= bitmaps.length) return;
-        out[i] = await encodeStaticFrame(bitmaps[i], quality, canvas, ctx);
-        if (onDone) onDone(++done, bitmaps.length);
+
+      try {
+        while (!stopped) {
+          checkAbort(signal);
+
+          const i = next++;
+
+          if (i >= bitmaps.length) return;
+
+          out[i] = await encodeStaticFrame(
+            bitmaps[i],
+            quality,
+            canvas,
+            ctx
+          );
+
+          if (onDone && !stopped) {
+            onDone(++done, bitmaps.length);
+          }
+        }
+      } catch (error) {
+        stopped = true;
+        throw error;
+      } finally {
+        canvas.width = 1;
+        canvas.height = 1;
       }
     };
-    await Promise.all(Array.from({ length: Math.min(ENC_POOL, bitmaps.length) }, worker));
+
+    const results = await Promise.allSettled(
+      Array.from(
+        {
+          length: Math.min(ENC_POOL, bitmaps.length)
+        },
+        worker
+      )
+    );
+
+    const failed = results.find(
+      result => result.status === "rejected"
+    );
+
+    if (failed) throw failed.reason;
+
+    checkAbort(signal);
+
     return out;
   }
 
