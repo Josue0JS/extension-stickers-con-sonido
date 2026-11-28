@@ -514,7 +514,7 @@
     const worker = async () => {
       const canvas = new OffscreenCanvas(side, side);
       const ctx = canvas.getContext("2d");
-      for (;;) {
+      for (; ;) {
         checkAbort(signal);
         const i = next++;
         if (i >= bitmaps.length) return;
@@ -633,10 +633,52 @@
         const ratio = sampleAvg(an, side, q) / sampleAvg(an, side, best.q);
         if (ratio > 0 && best.bytes.length * ratio > maxBytes * 0.98) { attempts.push({ q, saltado: true, previsto: Math.round(best.bytes.length * ratio) }); continue; }
       }
-      const encoded = await encodeMany(uniq.map((f) => f.bmp), q, side, signal, (d, t) => {
-        if (onProgress) onProgress(`Codificando (${side} px, ${fps} fps, calidad ${Math.round(q * 100)}) ${d}/${t}`, d / t);
+      const encodeStart = performance.now();
+
+      const saved = an.sampleCache?.get(`${side}:${q}`);
+      const cache = new Map();
+
+      const pending = [];
+
+      for (const f of uniq) {
+        if (saved?.has(f)) {
+          cache.set(f, saved.get(f));
+        } else {
+          pending.push(f);
+        }
+      }
+
+      const reused = cache.size;
+
+      checkAbort(signal);
+
+      const encoded = await encodeMany(
+        pending.map((f) => f.bmp),
+        q,
+        side,
+        signal,
+        (d) => {
+          if (onProgress) {
+            onProgress(
+              `Codificando (${side} px, ${fps} fps, calidad ${Math.round(q * 100)}) ${reused + d}/${uniq.length}`,
+              (reused + d) / uniq.length
+            );
+          }
+        }
+      );
+
+      for (let j = 0; j < pending.length; j++) {
+        cache.set(pending[j], encoded[j]);
+      }
+
+      log("info", "webp:cache", {
+        lado: side,
+        calidad: q,
+        total: uniq.length,
+        reutilizados: reused,
+        codificados: pending.length,
+        ms: Math.round(performance.now() - encodeStart)
       });
-      const cache = new Map(uniq.map((f, j) => [f, encoded[j]]));
       const out = [];
       for (const st of steps) {
         const enc = cache.get(st.f);
@@ -914,7 +956,7 @@
   async function analyze({ file, start = 0, duration, mode = "ajustar", visual, audio, fit = "repetir", pack = false, onProgress, signal }) {
     if (!visual) visual = { kind: "video", file, start, dur: duration };
     if (!audio) audio = { file: visual.file, start: visual.start, dur: visual.dur };
-    const prog = onProgress || (() => {});
+    const prog = onProgress || (() => { });
     const t0 = performance.now();
     const vDur = visual.kind === "image" ? audio.dur : visual.dur;
     const dur = visual.kind === "image" || fit !== "independiente" ? audio.dur : vDur; // duración del sticker
@@ -969,12 +1011,17 @@
     const M = Math.min(8, uniq.length);
     const sample = Array.from({ length: M }, (_, i) => uniq[Math.min(uniq.length - 1, Math.floor(((i + ((i * 0.618) % 1)) * uniq.length) / M))]);
     const sampleBytes = {};
+    const sampleCache = new Map();
     let done = 0;
     for (const side of sides) {
       sampleBytes[side] = {};
       for (const q of [Q_BY_SIDE[side], Q_MIN]) {
         if (sampleBytes[side][q] != null) continue;
         const enc = await encodeMany(sample.map((f) => f.bmp), q, side, signal);
+        sampleCache.set(
+          `${side}:${q}`,
+          new Map(sample.map((f, i) => [f, enc[i]]))
+        );
         sampleBytes[side][q] = enc.reduce((a, e) => a + e.payload.length, 0) / sample.length;
       }
       prog("Calculando opciones…", 0.8 + (0.2 * ++done) / sides.length);
@@ -991,7 +1038,18 @@
     }
     const pick = (st) => cells.filter((c) => c.estado === st).sort((x, y) => y.score - x.score)[0];
     const auto = pick("ok") || pick("baja") || null;
-    const an = { ...base, frames, captureFps, captureSide, sampleBytes, distinct, cells, auto, ms: Math.round(performance.now() - t0) };
+    const an = {
+      ...base,
+      frames,
+      captureFps,
+      captureSide,
+      sampleBytes,
+      sampleCache,
+      distinct,
+      cells,
+      auto,
+      ms: Math.round(performance.now() - t0)
+    };
     log("info", "analizar:resultado", {
       ms: an.ms, captureFps, captureSide, distintos: distinct, muestra: M,
       auto: auto && { side: auto.side, fps: auto.fps, est: auto.est, estado: auto.estado },
@@ -1002,8 +1060,20 @@
   }
 
   function release(an) {
-    if (!an || !an.frames) return;
-    for (const f of new Set(an.frames)) { try { f.bmp.close(); } catch (e) { /* ya cerrado */ } }
+    if (!an) return;
+
+    an.sampleCache?.clear();
+
+    if (!an.frames) return;
+
+    for (const f of new Set(an.frames)) {
+      try {
+        f.bmp.close();
+      } catch (e) {
+        /* ya cerrado */
+      }
+    }
+
     an.frames = null;
   }
 
@@ -1012,7 +1082,7 @@
     if (!an || !an.frames) throw new Error("Primero calcula las opciones del tramo");
     syncMs = Math.max(0, Math.min(1000, Math.round(+syncMs || 0)));
     still = !!still && an.visual.kind === "image";
-    const prog = onProgress || (() => {});
+    const prog = onProgress || (() => { });
     const t0 = performance.now();
     const { dur } = an;
     // El audio puede cambiar después del análisis sin recalcular: con "independiente" no afecta a los cuadros.
