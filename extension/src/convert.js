@@ -1012,28 +1012,72 @@
       }
       distinct[f] = d;
     }
-    // Muestra: hasta 24 cuadros distintos repartidos por el tramo, con un desplazamiento
+    // Muestra: hasta 8 cuadros distintos repartidos por el tramo, con un desplazamiento
     // irregular para no coincidir con contenidos que se repiten en ciclos (p. ej. cada segundo).
     const uniq = [];
     for (let i = 0; i < frames.length; i++) if (!i || (frames[i] !== frames[i - 1] && !sameBytes(frames[i].fp, frames[i - 1].fp))) uniq.push(frames[i]);
     const M = Math.min(8, uniq.length);
     const sample = Array.from({ length: M }, (_, i) => uniq[Math.min(uniq.length - 1, Math.floor(((i + ((i * 0.618) % 1)) * uniq.length) / M))]);
+
     const sampleBytes = {};
     const sampleCache = new Map();
+
+    const importantSides = new Set([512, 384, 256]);
+
     let done = 0;
+    let totalEncodes = 0;
+
+    const analysisStart = performance.now();
+
     for (const side of sides) {
       sampleBytes[side] = {};
+
+      const currentSample =
+        pack || importantSides.has(side)
+          ? sample
+          : sample.filter((_, i) => i % 2 === 0);
+
+      const bitmaps = currentSample.map((f) => f.bmp);
+
       for (const q of [Q_BY_SIDE[side], Q_MIN]) {
         if (sampleBytes[side][q] != null) continue;
-        const enc = await encodeMany(sample.map((f) => f.bmp), q, side, signal);
+
+        checkAbort(signal);
+
+        const enc = await encodeMany(
+          bitmaps,
+          q,
+          side,
+          signal
+        );
+
+        totalEncodes += enc.length;
+
         sampleCache.set(
           `${side}:${q}`,
-          new Map(sample.map((f, i) => [f, enc[i]]))
+          new Map(
+            currentSample.map((f, i) => [f, enc[i]])
+          )
         );
-        sampleBytes[side][q] = enc.reduce((a, e) => a + e.payload.length, 0) / sample.length;
+
+        sampleBytes[side][q] =
+          enc.reduce((a, e) => a + e.payload.length, 0) /
+          currentSample.length;
       }
-      prog("Calculando opciones…", 0.8 + (0.2 * ++done) / sides.length);
+
+      prog(
+        "Calculando opciones…",
+        0.8 + (0.2 * ++done) / sides.length
+      );
     }
+
+    log("info", "analizar:adaptativo", {
+      resoluciones: sides.length,
+      muestrasCompletas: sample.length,
+      operaciones: totalEncodes,
+      ms: Math.round(performance.now() - analysisStart)
+    });
+
     const overhead = 32; // cabecera ANMF + chunk
     const cells = [];
     for (const side of SIDES) for (const fps of FPS_LIST) {
