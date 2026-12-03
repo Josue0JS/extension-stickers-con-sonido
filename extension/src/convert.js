@@ -530,6 +530,21 @@
   async function encodeStaticFrame(bitmap, quality, canvas, ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    // Firma rasterizada al tamaño final: también cuenta en la estimación de peso.
+    const side = canvas.width;
+    const size = Math.max(5, Math.round(side * 0.047));
+    const margin = Math.max(2, Math.round(side * 0.025));
+    ctx.save();
+    ctx.font = `600 ${size}px Arial, sans-serif`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(0.8, size * 0.095);
+    ctx.strokeStyle = "rgba(0,0,0,.88)";
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.strokeText("FalxxiVacaxionesMor", side - margin, side - margin, side - 2 * margin);
+    ctx.fillText("FalxxiVacaxionesMor", side - margin, side - margin, side - 2 * margin);
+    ctx.restore();
     const blob = await canvas.convertToBlob({ type: "image/webp", quality });
     if (blob.type !== "image/webp") throw new Error("Este navegador no puede generar WebP (devolvió " + blob.type + "). Usa Chrome o Edge.");
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -794,7 +809,7 @@
     }
     log("info", "webp:intentos", { side, fps, intentos: attempts });
     if (!best || best.bytes.length > maxBytes) {
-      throw new Error(`No cabe en ${Math.round(maxBytes / 1000)} KB ni con la calidad mínima (${Math.round(best.bytes.length / 1000)} KB). Elige menos fps${an.pack ? " o acorta el tramo" : " o menos resolución"}.`);
+      throw Object.assign(new Error(`No cabe en ${Math.round(maxBytes / 1000)} KB. Acorta el tramo.`), { code: "WAAS_SIZE" });
     }
     return best;
   }
@@ -1221,7 +1236,7 @@
   }
 
   // Paso 2: codifica el audio y el sticker con la combinación elegida.
-  async function create(an, { side, fps, syncMs = 0, still = false, audio = null, onProgress, signal, packName = "", publisher = "" }) {
+  async function create(an, { side, fps, syncMs = 0, still = false, audio = null, onProgress, signal, packName = "", publisher = "", automatic = false }) {
     if (!an || !an.frames) throw new Error("Primero calcula las opciones del tramo");
     syncMs = Math.max(0, Math.min(1000, Math.round(+syncMs || 0)));
     still = !!still && an.visual.kind === "image";
@@ -1304,18 +1319,22 @@
 
     metaTask.catch(() => { });
 
-    const videoTask = encodeWebp(
-      an,
-      side,
-      fps,
-      metaTask,
-      {
-        onProgress: prog,
-        signal,
-        syncMs,
-        still
+    const videoTask = (async () => {
+      const candidates = [{ side, fps }];
+      if (automatic) {
+        const alternatives = an.cells.filter(x => x.estado !== "fuera" && x.side <= side && x.fps <= fps && (x.side !== side || x.fps !== fps));
+        alternatives.sort((a,b) => (a.estado === "no") - (b.estado === "no") || b.score - a.score);
+        // Bounded fallback: one near candidate, then progressively smaller options.
+        for (const x of [alternatives[0], ...[320, 256, 192, 128, 64].map(s => alternatives.find(x => x.side <= s && x.fps <= 15))]) {
+          if (x && !candidates.some(y => y.side === x.side && y.fps === x.fps)) candidates.push(x);
+        }
       }
-    );
+      for (let i = 0; i < candidates.length; i++) {
+        const x = candidates[i];
+        try { return await encodeWebp(an, x.side, x.fps, metaTask, { onProgress: prog, signal, syncMs, still }); }
+        catch (e) { if (e.code !== "WAAS_SIZE" || i === candidates.length - 1) throw e; }
+      }
+    })();
 
     const [audioResult, videoResult] =
       await Promise.allSettled([
