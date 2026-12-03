@@ -94,14 +94,14 @@
     async function createPack(name, description = "") {
         name = String(name || "").trim();
 
-        if (!name) {
-            throw new Error("El nombre del paquete es obligatorio");
+        if (!name || name.length > 128) {
+            throw new Error("El nombre debe tener entre 1 y 128 caracteres");
         }
 
         const pack = {
             id: crypto.randomUUID(),
             name,
-            description: String(description).trim(),
+            description: String(description).trim().slice(0, 256),
             cover: null,
             stickerCount: 0,
             createdAt: Date.now(),
@@ -141,15 +141,15 @@
             if (changes.name !== undefined) {
                 const name = String(changes.name).trim();
 
-                if (!name) {
-                    throw new Error("El nombre no puede estar vacío");
+                if (!name || name.length > 128) {
+                    throw new Error("El nombre debe tener entre 1 y 128 caracteres");
                 }
 
                 pack.name = name;
             }
 
             if (changes.description !== undefined) {
-                pack.description = String(changes.description).trim();
+                pack.description = String(changes.description).trim().slice(0, 256);
             }
 
             pack.updatedAt = Date.now();
@@ -196,10 +196,20 @@
             throw new Error("El sticker no contiene el hash del audio");
         }
 
+        if (result.webp.size > MAX_MEDIA_SIZE || result.ogg.size > MAX_MEDIA_SIZE) {
+            throw new Error("El archivo multimedia supera 1 MB");
+        }
+        const webpBytes = new Uint8Array(await result.webp.arrayBuffer());
+        const oggBytes = new Uint8Array(await result.ogg.arrayBuffer());
+        validateMedia(webpBytes, oggBytes);
+        if (!(await verifyAudioHash(oggBytes, result.info.soundSha256))) {
+            throw new Error("Hash de audio incorrecto");
+        }
+        validateInfo(result.info);
         const sticker = {
             id: crypto.randomUUID(),
             packId,
-            name: String(name || "").trim() || "Sticker sin nombre",
+            name: String(name || "").trim().slice(0, 128) || "Sticker sin nombre",
             webp: result.webp,
             ogg: result.ogg,
             soundSha: result.info.soundSha256,
@@ -221,6 +231,22 @@
                     throw new Error("Paquete no encontrado");
                 }
 
+                const index = stickers.index("packId");
+                if (await requestResult(index.count(packId)) >= MAX_PACK_STICKERS) {
+                    throw new Error("Máximo 100 stickers por colección");
+                }
+                let total = sticker.webp.size + sticker.ogg.size;
+                await new Promise((resolve, reject) => {
+                    const req = index.openCursor(IDBKeyRange.only(packId));
+                    req.onerror = () => reject(req.error);
+                    req.onsuccess = () => {
+                        const cursor = req.result;
+                        if (!cursor) return resolve();
+                        total += cursor.value.webp.size + cursor.value.ogg.size;
+                        if (total > MAX_PACK_SIZE - MAX_MEDIA_SIZE) return reject(new Error("La colección supera el espacio disponible para exportar"));
+                        cursor.continue();
+                    };
+                });
                 await requestResult(stickers.add(sticker));
 
                 pack.stickerCount = await requestResult(
@@ -363,6 +389,15 @@
         }
     }
 
+    function validateInfo(info) {
+        if (!info || typeof info !== "object" || Array.isArray(info) ||
+            !Number.isFinite(info.segundosAudio) || info.segundosAudio <= 0 ||
+            !Number.isInteger(info.lado) || info.lado < 1 || info.lado > 512 ||
+            typeof info.isAnimated !== "boolean") {
+            throw new Error("Metadatos multimedia inválidos");
+        }
+    }
+
     function validatePack(manifest) {
         if (!manifest || manifest.format !== PACK_FORMAT || manifest.version !== PACK_VERSION) {
             throw new Error("Formato de paquete incompatible");
@@ -381,6 +416,7 @@
                 !s.info || s.info.soundSha256 !== s.soundSha) {
                 throw new Error(`Sticker ${i + 1} inválido`);
             }
+            validateInfo(s.info);
         }
         return true;
     }

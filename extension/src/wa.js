@@ -344,10 +344,40 @@
     log("info", "reenvio:dialogo-abierto", null);
   };
 
+  // Un único envío de alto nivel por pestaña, incluso desde la consola.
+  let publishing = false;
+  function exclusive(fn) {
+    return async function (...args) {
+      if (publishing) throw new Error("Ya hay un envío en curso");
+      publishing = true;
+      try { return await fn.apply(this, args); }
+      finally { publishing = false; }
+    };
+  }
+  function currentChat(chat) {
+    const id = chat?.id;
+    const key = String(id?._serialized || id || "");
+    if (!/@(c\.us|s\.whatsapp\.net|lid|g\.us)$/.test(key)) throw new Error("Destino inválido");
+    const cc = ns("WAWebChatCollection").ChatCollection;
+    const fresh = cc.get(id) || cc.get(key);
+    if (!fresh || String(fresh.id?._serialized || fresh.id) !== key || fresh.isReadOnly === true ||
+        (fresh.groupMetadata?.isAnnounce === true && fresh.groupMetadata?.isAdmin === false)) {
+      throw new Error("El destinatario ya no está disponible para enviar mensajes");
+    }
+    return fresh;
+  }
+  function checkMedia(webp, ogg, info) {
+    if (!(webp instanceof Blob) || !webp.size || webp.size > 1000000 ||
+        !(ogg instanceof Blob) || !ogg.size || ogg.size > 1000000 ||
+        !Number.isFinite(info?.segundosAudio) || info.segundosAudio <= 0 ||
+        !Number.isInteger(info.lado) || info.lado < 1 || info.lado > 512 ||
+        typeof info.isAnimated !== "boolean") throw new Error("Sticker o audio inválido");
+  }
   // Envío secuencial al chat fijado y confirmado por el usuario.
   W.publishBatch = async function (ids, { chat, signal, onProgress = () => {} } = {}) {
     if (!chat || !Array.isArray(ids) || !ids.length || ids.length > 100) throw new Error("Selección o destino inválido");
     ids = [...new Set(ids)];
+    chat = currentChat(chat);
     const result = { sent: [], uncertain: [], failed: [], pending: [...ids] };
     W.hookWALogger();
     if (!W.forceSoundStickers()) throw new Error("No se pudo activar el sonido");
@@ -358,11 +388,13 @@
       try {
         onProgress(result, "Cargando sticker…");
         const stored = await WAAS.packs.getSticker(id);
-        if (!stored?.webp || !stored?.ogg || !stored.info) throw new Error("Sticker incompleto");
+        checkMedia(stored?.webp, stored?.ogg, stored?.info);
+        chat = currentChat(chat);
         if (signal?.aborted) break;
         onProgress(result, "Subiendo audio…");
         const audio = await W.uploadAudio(stored.ogg, stored.info.segundosAudio, chat);
         if (signal?.aborted) break;
+        chat = currentChat(chat);
         onProgress(result, "Enviando sticker…");
         submitted = true;
         const msg = await W.sendSticker(chat, stored.webp, stored.info, audio);
@@ -381,23 +413,42 @@
   };
 
   // Flujo completo: subir audio, enviar al chat de destino y (opcional) abrir Reenviar.
-  W.publish = async function ({ webp, ogg, info }, { destino = "propio", abrirReenviar = true, onProgress } = {}) {
+  W.publish = async function ({ webp, ogg, info }, { destino = "propio", abrirReenviar = true, onProgress, signal } = {}) {
     const prog = onProgress || (() => {});
+    checkMedia(webp, ogg, info);
+    const checkCancel = () => { if (signal?.aborted) throw new Error("Envío cancelado antes de publicar"); };
+    checkCancel();
     W.hookWALogger();
     if (!W.forceSoundStickers()) log("warn", "publicar:gating", "No se pudo activar la opción de stickers con sonido; el audio podría descartarse");
     prog("Buscando chat…");
-    const chat = destino === "abierto" ? W.getActiveChat() : await W.getSelfChat();
+    let chat = destino === "abierto" ? W.getActiveChat() : await W.getSelfChat();
     if (!chat) throw new Error(destino === "abierto" ? "Abre primero un chat" : "No se encontró tu chat propio");
+    chat = currentChat(chat);
+    checkCancel();
     prog("Subiendo audio…");
     const stickerAudio = await W.uploadAudio(ogg, info.segundosAudio, chat);
+    checkCancel();
+    chat = currentChat(chat);
     prog("Enviando sticker…");
-    const msg = await W.sendSticker(chat, webp, info, stickerAudio);
-    if (abrirReenviar) {
+    let msg;
+    try {
+      msg = await W.sendSticker(chat, webp, info, stickerAudio);
       prog("Esperando confirmación del servidor…");
-      await W.waitForAck(msg);
-      prog("Abriendo Reenviar…");
-      await W.openForward(msg);
+      const ack = await W.waitForAck(msg);
+      if (!(ack >= ns("WAWebAck").ACK.SENT)) throw new Error("Confirmación pendiente");
+    } catch (error) {
+      throw new Error("Envío sin confirmar. Revisa el chat antes de repetirlo. " + error.message);
     }
-    return { chat, msg };
+    let forwardOpened = false;
+    if (abrirReenviar && !signal?.aborted) {
+      try {
+        prog("Abriendo Reenviar…");
+        await W.openForward(msg);
+        forwardOpened = true;
+      } catch (error) { log("warn", "reenvio:no-abierto", error); }
+    }
+    return { chat, msg, forwardOpened };
   };
+  W.publish = exclusive(W.publish);
+  W.publishBatch = exclusive(W.publishBatch);
 })();
