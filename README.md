@@ -36,28 +36,29 @@ No hay que ejecutar ningún programa: se carga la carpeta de la extensión en el
 
 Las capturas son de Brave. En Chrome y Edge se ve igual, con otros colores.
 
-**Actualizar:** descarga el ZIP de la nueva versión y reemplaza el contenido de la carpeta `stickers-con-sonido` con el nuevo. Después pulsa el botón de recargar (↻) de la extensión en la página de extensiones. Tus ajustes se conservan.
+**Actualizar:** descarga el ZIP de la nueva versión y reemplaza el contenido de la carpeta `stickers-con-sonido` con el nuevo. Después pulsa el botón de recargar (↻) de la extensión en la página de extensiones. Haz una copia de tus colecciones antes de actualizar.
 
 **Desinstalar:** pulsa **Quitar** en la página de extensiones y borra la carpeta.
 
+## Novedades de la versión 1.0.0
+
+- Interfaz horizontal y reproductor de audio personalizado.
+- Selección automática de resolución, fluidez y compresión.
+- Colecciones locales con importación y exportación `.waaspack`.
+- Envío individual y múltiple a conversaciones seleccionadas.
+- Mejoras de rendimiento, limpieza de recursos y protección contra envíos simultáneos en una pestaña.
+
+Consulta el [CHANGELOG](CHANGELOG.md) para conocer los cambios y limitaciones.
+
 ## Uso
 
-1. Abre [web.whatsapp.com](https://web.whatsapp.com) y entra al chat donde quieres enviar el sticker.
-2. Pulsa el icono violeta de la extensión. El panel tiene tres pestañas, cada una con su formulario:
-   - **Video:** un video con su propio sonido (los pasos de abajo).
-   - **Imagen + audio:** una imagen fija con el sonido que elijas (MP3, M4A, OGG, WAV o el sonido de un video). Recortas el audio con asas sobre su forma de onda y el sticker dura lo que dure ese tramo.
-   - **Video o GIF + audio:** una animación (un video sin su sonido, o un GIF) con otro audio. Si duran distinto, por defecto cada uno dura lo suyo: al tocar el sticker empiezan juntos y terminan por separado. También puedes repetir la animación o dejar quieto su último cuadro hasta que acabe el audio. Cambiar el tramo de audio no obliga a recalcular las opciones.
+1. Abre [WhatsApp Web](https://web.whatsapp.com) y pulsa el icono de la extensión.
+2. Selecciona Video, Imagen + audio o Video/GIF + audio y carga los archivos correspondientes.
+3. Ajusta el tramo y crea el sticker. La extensión selecciona automáticamente los parámetros de conversión.
+4. Revisa la vista previa y envía el resultado o guárdalo en una colección.
+5. Desde las colecciones puedes seleccionar stickers y destinatarios, confirmar el envío o cancelar los envíos pendientes.
 
-   En la pestaña **Video** hay cuatro pasos:
-   1. **Video:** elige un video con sonido.
-   2. **Tramo:** arrastra las asas verdes para marcar el inicio y el fin. El video muestra el cuadro exacto, y **−/+** mueven un cuadro.
-   3. **Formato:** pulsa **Calcular opciones**. Aparece una tabla de resolución × fps con el peso estimado de cada combinación:
-      - verde: cabe;
-      - amarillo: cabe bajando la calidad;
-      - ✕: no cabe;
-      - ★: la recomendada.
-   4. **Crear y enviar:** opcionalmente escribe el **paquete** y el **autor** (WhatsApp los muestra bajo el sticker), crea el sticker, revisa la vista previa y envíalo.
-3. Desde el celular puedes marcarlo como favorito para volver a usarlo.
+Las colecciones `.waaspack` son archivos propios de la extensión, no paquetes nativos de WhatsApp. El envío múltiple transmite stickers individuales. No se garantiza conservar el sonido al compartir paquetes nativos de WhatsApp.
 
 ## Límites
 
@@ -68,16 +69,18 @@ Las capturas son de Brave. En Chrome y Edge se ve igual, con otros colores.
 | Resolución | 64 a 512 px | WhatsApp usa 512 px. Más grande no se ve mejor y pesa más. |
 | Fluidez | hasta 30 fps | WhatsApp solo exige que cada cuadro dure al menos 8 ms. |
 
-Cuanto más largo es el tramo, menos resolución o fps caben en 1 MB: la tabla del paso 3 muestra qué cabe antes de crear nada.
+Cuanto más largo es el tramo, menos resolución o fps pueden caber en 1 MB. La selección automática ajusta estos parámetros.
 
 Quien recibe el sticker necesita una versión de WhatsApp que ya reproduzca stickers con sonido. Si no la tiene, en lugar del sticker verá el aviso *«Recibiste un mensaje que no es compatible con tu versión de WhatsApp»* y tendrá que actualizar WhatsApp para verlo.
 
 ## Privacidad
 
 - La conversión del video ocurre en tu navegador.
-- La extensión guarda un **registro de diagnóstico** solo en tu navegador, con los números de teléfono ocultos y sin claves. Puedes verlo, descargarlo o borrarlo desde *Herramientas de prueba* en el panel, o con clic derecho en el icono → *Opciones*.
+- La extensión guarda registros de diagnóstico localmente y aplica filtros a números largos, URLs y campos sensibles. Puedes consultar el registro desde clic derecho en el icono → *Opciones*. Revisa los registros antes de compartirlos: los filtros no garantizan anonimización completa. Las colecciones se guardan localmente en IndexedDB.
 
 ## Requisitos
+
+La matriz final de compatibilidad de la versión 1.0.0 no se ha ejecutado; Chrome es el entorno principal de desarrollo. Edge y Brave requieren validación adicional.
 
 - Chrome, Edge o Brave de escritorio, actualizado (usa WebCodecs para codificar el audio). Otros navegadores basados en Chromium, como Opera o Vivaldi, probablemente funcionen, pero no están probados.
 - Una cuenta de WhatsApp abierta en WhatsApp Web.
@@ -92,7 +95,7 @@ Revisa esto antes de reportarlo; resuelve la mayoría de los casos:
 2. **La extensión aparece con error o desapareció:** moviste o borraste la carpeta después de instalarla. Vuelve a ponerla donde estaba, o quítala y cárgala de nuevo.
 3. **Pulsas el icono y no pasa nada:** recarga la pestaña de WhatsApp Web (F5). Las pestañas abiertas antes de instalar o actualizar la extensión no la tienen.
 4. **El navegador está desactualizado:** actualízalo (en Chrome: menú ⋮ → Ayuda → Información de Google Chrome) y vuelve a probar.
-5. **Quien lo recibe ve «Recibiste un mensaje que no es compatible con tu versión de WhatsApp»:** el sticker se envió bien, pero su WhatsApp todavía no reproduce stickers con sonido. Tiene que actualizar WhatsApp desde la tienda de su celular. No es un problema de la extensión.
+5. **Quien lo recibe ve «Recibiste un mensaje que no es compatible con tu versión de WhatsApp»:** el sticker se envió bien, pero su WhatsApp todavía no reproduce stickers con sonido. Tiene que actualizar WhatsApp desde la tienda de su celular. Si persiste, revisa la compatibilidad de ambas versiones.
 6. **Tienes una versión antigua de la extensión:** [descarga la última](https://github.com/Josue0JS/extension-stickers-con-sonido/releases/latest/download/stickers-con-sonido.zip) y actualiza (ver *Actualizar* en la instalación).
 
 Si nada de esto lo resuelve, puede ser que tu WhatsApp Web sea distinto: WhatsApp no le da a todos la misma versión al mismo tiempo, y la extensión usa partes internas que pueden cambiar. En ese caso, repórtalo como se explica abajo, con el registro de diagnóstico.
@@ -111,12 +114,7 @@ Para un **problema**, incluye:
 - Tu navegador y su versión, y tu sistema (Windows, macOS, Linux).
 - La versión de la extensión (aparece arriba del panel).
 - Qué hiciste, qué esperabas y qué pasó. Una captura ayuda mucho; tapa los chats y números que aparezcan.
-- **El registro de diagnóstico**, si el problema es al usarla:
-  1. Abre el panel, despliega **Herramientas de prueba** al final y pulsa **Diagnóstico**.
-  2. Repite lo que falló.
-  3. Pulsa **Guardar registro…** y adjunta el archivo `.json` al issue (arrástralo al cuadro de texto). Si GitHub no lo acepta, comprímelo en un ZIP.
-
-  El registro oculta los números de teléfono y no incluye mensajes ni claves, pero sí los nombres de los archivos que elegiste y el nombre del chat al que enviaste el sticker. Ábrelo con un editor de texto y borra o cambia lo que no quieras compartir antes de adjuntarlo.
+- Si es posible, adjunta un registro de diagnóstico obtenido desde las opciones de la extensión. Revisa y elimina cualquier dato personal antes de compartirlo.
 
 Si el problema es al instalarla, no hace falta el registro: basta con una captura del mensaje de error de la página de extensiones.
 
@@ -127,7 +125,7 @@ Si el problema es al instalarla, no hace falta el registro: basta con una captur
 
 ## Créditos
 
-Proyecto basado en [**Stickers con sonido**, de Shirtep](https://github.com/Shirtep/WA-audio-stickers). Esta versión añade una captura de cuadros más rápida y el modo «Compatible con paquetes».
+Proyecto basado en [**Stickers con sonido**, de Shirtep](https://github.com/Shirtep/WA-audio-stickers). Esta versión incorpora optimizaciones de conversión, colecciones locales, una interfaz renovada y envío múltiple.
 
 ## Licencia
 

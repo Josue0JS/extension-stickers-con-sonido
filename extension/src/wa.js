@@ -178,6 +178,51 @@
     return chat;
   };
 
+  // Conversaciones locales: no se exportan ni se registran nombres o identificadores.
+  W.listChats = async function () {
+    const cc = ns("WAWebChatCollection").ChatCollection;
+    const models = typeof cc.getModelsArray === "function" ? cc.getModelsArray() : cc.models;
+    if (!Array.isArray(models)) throw new Error("No se pudo leer la lista de chats de esta versión de WhatsApp");
+    const seen = new Set(), out = [];
+    const add = (chat, self = false) => {
+      const id = chat?.id;
+      const key = String(id?._serialized || id || "");
+      if (!/@(c\.us|s\.whatsapp\.net|lid|g\.us)$/.test(key) || seen.has(key)) return;
+      if (chat.isReadOnly === true || chat.groupMetadata?.isAnnounce === true && chat.groupMetadata?.isAdmin === false) return;
+      seen.add(key);
+      const group = key.endsWith("@g.us");
+      let avatar = null, subtitle = self ? "Envía mensajes a este mismo número." : group ? "Grupo" : "Chat personal";
+      try {
+        const contact = chat.contact;
+        let pic = contact?.profilePicThumb || chat.profilePicThumb;
+        if (!pic) {
+          try {
+            const mod = ns("WAWebProfilePicThumbCollection");
+            const collection = mod.ProfilePicThumbCollection || mod.default;
+            pic = collection?.get?.(id) || collection?.get?.(key);
+          } catch (_) {}
+        }
+        const url = typeof pic === "string" ? pic : pic?.img || pic?.imgFull || pic?.eurl;
+        if (typeof url === "string") {
+          const parsed = new URL(url, location.href);
+          if (parsed.protocol === "blob:" && parsed.origin === location.origin || parsed.protocol === "https:" && /(^|\.)(whatsapp\.net|whatsapp\.com|fbcdn\.net)$/.test(parsed.hostname)) avatar = parsed.href;
+        }
+        const detail = group ? chat.groupMetadata?.desc : contact?.status;
+        if (!self && typeof detail === "string" && detail.trim()) subtitle = detail.trim().slice(0, 160);
+      } catch (_) { /* avatar predeterminado */ }
+      out.push({ chat, key, title: self ? "Yo (Tú)" : String(chat.formattedTitle || chat.name || chat.contact?.name || key), group, time: Number(chat.t || 0), avatar, subtitle });
+    };
+    try {
+      const me = ns("WAWebUserPrefsMeUser");
+      for (const getter of ["getMaybeMePnUser", "getMaybeMeLidUser", "getMeUserOrThrow"]) {
+        const id = me[getter]?.();
+        if (id) { const c = cc.get(id) || cc.get(String(id._serialized || id)); if (c) { add(c, true); break; } }
+      }
+    } catch (_) {}
+    for (const chat of models) add(chat);
+    return out.sort((a,b) => (b.time-a.time) || a.title.localeCompare(b.title));
+  };
+
   // ------------------------------------------------------------ subida del audio
   function toB64(v) {
     if (v == null) return v;
@@ -299,24 +344,111 @@
     log("info", "reenvio:dialogo-abierto", null);
   };
 
+  // Un único envío de alto nivel por pestaña, incluso desde la consola.
+  let publishing = false;
+  function exclusive(fn) {
+    return async function (...args) {
+      if (publishing) throw new Error("Ya hay un envío en curso");
+      publishing = true;
+      try { return await fn.apply(this, args); }
+      finally { publishing = false; }
+    };
+  }
+  function currentChat(chat) {
+    const id = chat?.id;
+    const key = String(id?._serialized || id || "");
+    if (!/@(c\.us|s\.whatsapp\.net|lid|g\.us)$/.test(key)) throw new Error("Destino inválido");
+    const cc = ns("WAWebChatCollection").ChatCollection;
+    const fresh = cc.get(id) || cc.get(key);
+    if (!fresh || String(fresh.id?._serialized || fresh.id) !== key || fresh.isReadOnly === true ||
+        (fresh.groupMetadata?.isAnnounce === true && fresh.groupMetadata?.isAdmin === false)) {
+      throw new Error("El destinatario ya no está disponible para enviar mensajes");
+    }
+    return fresh;
+  }
+  function checkMedia(webp, ogg, info) {
+    if (!(webp instanceof Blob) || !webp.size || webp.size > 1000000 ||
+        !(ogg instanceof Blob) || !ogg.size || ogg.size > 1000000 ||
+        !Number.isFinite(info?.segundosAudio) || info.segundosAudio <= 0 ||
+        !Number.isInteger(info.lado) || info.lado < 1 || info.lado > 512 ||
+        typeof info.isAnimated !== "boolean") throw new Error("Sticker o audio inválido");
+  }
+  // Envío secuencial al chat fijado y confirmado por el usuario.
+  W.publishBatch = async function (ids, { chat, signal, onProgress = () => {} } = {}) {
+    if (!chat || !Array.isArray(ids) || !ids.length || ids.length > 100) throw new Error("Selección o destino inválido");
+    ids = [...new Set(ids)];
+    chat = currentChat(chat);
+    const result = { sent: [], uncertain: [], failed: [], pending: [...ids] };
+    W.hookWALogger();
+    if (!W.forceSoundStickers()) throw new Error("No se pudo activar el sonido");
+    const ACK = ns("WAWebAck").ACK;
+    for (const id of ids) {
+      if (signal?.aborted) break;
+      let submitted = false;
+      try {
+        onProgress(result, "Cargando sticker…");
+        const stored = await WAAS.packs.getSticker(id);
+        checkMedia(stored?.webp, stored?.ogg, stored?.info);
+        chat = currentChat(chat);
+        if (signal?.aborted) break;
+        onProgress(result, "Subiendo audio…");
+        const audio = await W.uploadAudio(stored.ogg, stored.info.segundosAudio, chat);
+        if (signal?.aborted) break;
+        chat = currentChat(chat);
+        onProgress(result, "Enviando sticker…");
+        submitted = true;
+        const msg = await W.sendSticker(chat, stored.webp, stored.info, audio);
+        onProgress(result, "Esperando confirmación…");
+        const ack = await W.waitForAck(msg);
+        if (!(ack >= ACK.SENT)) throw new Error("Confirmación pendiente; revisa el chat antes de reenviar");
+        result.sent.push(id);
+        result.pending.shift();
+      } catch (error) {
+        result.pending.shift();
+        result[submitted ? "uncertain" : "failed"].push({ id, error: String(error.message || error) });
+        break; // No reintentar automáticamente: podría duplicar mensajes.
+      }
+    }
+    return result;
+  };
+
   // Flujo completo: subir audio, enviar al chat de destino y (opcional) abrir Reenviar.
-  W.publish = async function ({ webp, ogg, info }, { destino = "propio", abrirReenviar = true, onProgress } = {}) {
+  W.publish = async function ({ webp, ogg, info }, { destino = "propio", abrirReenviar = true, onProgress, signal } = {}) {
     const prog = onProgress || (() => {});
+    checkMedia(webp, ogg, info);
+    const checkCancel = () => { if (signal?.aborted) throw new Error("Envío cancelado antes de publicar"); };
+    checkCancel();
     W.hookWALogger();
     if (!W.forceSoundStickers()) log("warn", "publicar:gating", "No se pudo activar la opción de stickers con sonido; el audio podría descartarse");
     prog("Buscando chat…");
-    const chat = destino === "abierto" ? W.getActiveChat() : await W.getSelfChat();
+    let chat = destino === "abierto" ? W.getActiveChat() : await W.getSelfChat();
     if (!chat) throw new Error(destino === "abierto" ? "Abre primero un chat" : "No se encontró tu chat propio");
+    chat = currentChat(chat);
+    checkCancel();
     prog("Subiendo audio…");
     const stickerAudio = await W.uploadAudio(ogg, info.segundosAudio, chat);
+    checkCancel();
+    chat = currentChat(chat);
     prog("Enviando sticker…");
-    const msg = await W.sendSticker(chat, webp, info, stickerAudio);
-    if (abrirReenviar) {
+    let msg;
+    try {
+      msg = await W.sendSticker(chat, webp, info, stickerAudio);
       prog("Esperando confirmación del servidor…");
-      await W.waitForAck(msg);
-      prog("Abriendo Reenviar…");
-      await W.openForward(msg);
+      const ack = await W.waitForAck(msg);
+      if (!(ack >= ns("WAWebAck").ACK.SENT)) throw new Error("Confirmación pendiente");
+    } catch (error) {
+      throw new Error("Envío sin confirmar. Revisa el chat antes de repetirlo. " + error.message);
     }
-    return { chat, msg };
+    let forwardOpened = false;
+    if (abrirReenviar && !signal?.aborted) {
+      try {
+        prog("Abriendo Reenviar…");
+        await W.openForward(msg);
+        forwardOpened = true;
+      } catch (error) { log("warn", "reenvio:no-abierto", error); }
+    }
+    return { chat, msg, forwardOpened };
   };
+  W.publish = exclusive(W.publish);
+  W.publishBatch = exclusive(W.publishBatch);
 })();

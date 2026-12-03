@@ -4,7 +4,7 @@
   const WAAS = (window.WAAS = window.WAAS || {});
   if (WAAS.log) return;
 
-  WAAS.VERSION = "0.8.0";
+  WAAS.VERSION = "1.0.0";
   WAAS.sessionId = Math.random().toString(36).slice(2, 10);
   WAAS.entries = [];
   WAAS.activeRun = null; // id de la operación en curso (crear/enviar)
@@ -12,8 +12,8 @@
   const listeners = new Set();
 
   function maskIds(s) {
-    // Oculta números largos (teléfonos, ids de grupo) dejando los 3 últimos dígitos.
-    return s.replace(/\d{7,}/g, (m) => "…" + m.slice(-3));
+    // Oculta números largos y URLs HTTP(S).
+    return s.replace(/https?:\/\/[^\s]+/gi, "[url]").replace(/\d{7,}/g, "[id]");
   }
 
   function sanitize(value, depth = 0) {
@@ -31,9 +31,10 @@
     if (typeof value === "function") return "[función " + (value.name || "anónima") + "]";
     if (Array.isArray(value)) return value.slice(0, 50).map((v) => sanitize(v, depth + 1));
     if (typeof value === "object") {
-      const out = {};
+      const out = Object.create(null);
       let n = 0;
       for (const k of Object.keys(value)) {
+        if (/^(?:__proto__|constructor|prototype|name|nombre|title|formattedTitle|mediaKey|encFilehash|filehash|directPath|token|password|authorization|cookie)$/i.test(k)) continue;
         if (n++ > 60) { out["…"] = "más claves omitidas"; break; }
         try { out[k] = sanitize(value[k], depth + 1); } catch (e) { out[k] = "[no legible]"; }
       }
@@ -56,7 +57,7 @@
     try { window.postMessage({ __waas: "log", entry }, location.origin); } catch (e) { /* sin bridge */ }
     // Solo console.debug: console.warn/error harían aparecer el evento en la página de errores de
     // chrome://extensions como si fuera un fallo de la extensión. El nivel queda en el registro.
-    console.debug("[WAAS]", level, event, entry.data ?? "");
+    if (WAAS.debug === true) console.debug("[WAAS]", level, event, entry.data ?? "");
     for (const l of listeners) { try { l(entry); } catch (e) { /* ignorar */ } }
     return entry;
   }
@@ -112,7 +113,7 @@
       const timer = setTimeout(() => { window.removeEventListener("message", onMsg); resolve(null); }, 3000);
       function onMsg(ev) {
         const d = ev.data;
-        if (ev.source !== window || !d || d.__waas !== "logResponse" || d.reqId !== reqId) return;
+        if (ev.source !== window || ev.origin !== location.origin || !d || d.__waas !== "logResponse" || d.reqId !== reqId) return;
         clearTimeout(timer);
         window.removeEventListener("message", onMsg);
         resolve(d.log || []);
@@ -122,5 +123,5 @@
     });
   };
 
-  log("info", "logger:listo", { version: WAAS.VERSION, url: location.href, ua: navigator.userAgent });
+  log("info", "logger:listo", { version: WAAS.VERSION, url: location.origin, ua: navigator.userAgent });
 })();
