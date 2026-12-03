@@ -429,6 +429,30 @@
   .brand-art img { width:42%; max-width:130px; aspect-ratio:1; object-fit:contain; mix-blend-mode:screen; opacity:.85; }
   .brand-caption { text-align:center; color:var(--muted); font-size:11px; letter-spacing:.04em; }
   .workspace-output .brand-panel { margin-top:12px; }
+
+  .recipient-dialog { width:min(416px,94vw); height:min(780px,88vh); max-height:88vh; padding:0; border:0; border-radius:12px; background:#161616; color:#f1f1f1; overflow:hidden; }
+  .recipient-dialog[open] { display:flex; flex-direction:column; }
+  .recipient-dialog .recipient-header { display:flex; align-items:center; justify-content:flex-start; gap:14px; padding:15px 14px 10px; margin:0; }
+  .recipient-header h2 { font-size:16px; font-weight:600; }
+  .recipient-dialog .close { color:#aaa; padding:0; width:24px; }
+  .recipient-search { display:flex; align-items:center; gap:10px; margin:8px 9px 14px; padding:0 16px; border:2px solid #21b963; border-radius:30px; color:#aaa; }
+  .recipient-dialog .recipient-search input { border:0; outline:0; background:transparent; color:#eee; padding:10px 0; margin:0; width:100%; min-width:0; }
+  .recipient-dialog .recipient-search input:focus { outline:none; }
+  .recipient-list { flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#444 transparent; }
+  .recipient-heading { padding:12px 16px; color:#aaa; font-size:13px; }
+  .recipient-row { display:flex; align-items:center; gap:15px; min-height:72px; padding:10px 18px; cursor:pointer; }
+  .recipient-row:hover,.recipient-row:focus-within { background:#242424; }
+  .recipient-row input { width:18px; height:18px; flex:none; margin:0 15px 0 0; accent-color:#21c763; cursor:pointer; }
+  .recipient-avatar { position:relative; display:grid; place-items:center; flex:none; width:49px; height:49px; border-radius:50%; overflow:hidden; background:#343b3e; color:#aab5b9; }
+  .recipient-avatar svg { width:27px; height:27px; }
+  .recipient-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .recipient-info { flex:1; min-width:0; }
+  .recipient-name,.recipient-sub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .recipient-name { font-size:15px; font-weight:600; margin-bottom:4px; }
+  .recipient-sub { color:#aaa; font-size:13px; }
+  .recipient-footer { display:flex; align-items:center; gap:12px; padding:12px 16px; border-top:1px solid #333; background:#1c1c1c; }
+  .recipient-footer .muted { flex:1; color:#aaa; }
+  .recipient-footer .act { background:#21c763; color:#102719; border-radius:24px; padding:12px 20px; }
   @media(prefers-reduced-motion:reduce) { * { transition:none!important; } }
   `;
 
@@ -1693,7 +1717,7 @@
 
     // ============================================================ panel
 
-    function confirmPackAction(title, description) {
+    function confirmPackAction(title, description, action = "Eliminar") {
       return new Promise((resolve, reject) => {
         let accepted = false;
 
@@ -1703,8 +1727,8 @@
         });
 
         const confirmBtn = h("button", {
-          class: "library-danger",
-          textContent: "Eliminar"
+          class: action === "Eliminar" ? "library-danger" : "act",
+          textContent: action
         });
 
         const dialog = h("dialog", {
@@ -1747,6 +1771,65 @@
       });
     }
 
+    async function chooseRecipients(count) {
+      const chats = await WAAS.wa.listChats();
+      if (!chats.length) throw new Error("No hay conversaciones disponibles");
+      return new Promise((resolve, reject) => {
+        const chosen = new Map();
+        const search = h("input", { type: "text", placeholder: "Buscar nombre o número", ariaLabel: "Buscar destinatarios" });
+        const list = h("div", { class: "recipient-list" });
+        const summary = h("div", { class: "muted", role: "status" });
+        const send = h("button", { class: "act", textContent: "Enviar", disabled: true });
+        const cancel = h("button", { class: "close", textContent: "×", ariaLabel: "Cerrar selector" });
+        const dialog = h("dialog", { class: "pack-dialog recipient-dialog", ariaLabel: "Enviar stickers a" },
+          h("header", { class: "recipient-header" }, cancel, h("h2", null, "Enviar stickers a")),
+          h("div", { class: "recipient-search" }, h("span", { ariaHidden: "true" }, "⌕"), search),
+          list, h("div", { class: "recipient-footer" }, summary, send));
+        function avatar(c) {
+          const box = h("span", { class: "recipient-avatar", ariaHidden: "true" });
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 24 24");
+          const path = document.createElementNS(svg.namespaceURI, "path");
+          path.setAttribute("fill", "currentColor");
+          path.setAttribute("d", c.group ? "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m7-1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M2 19v-2c0-3 4-4 7-4s7 1 7 4v2zm15 0v-2c0-1.5-.7-2.7-2-3.6 3-.4 7 .8 7 3.6v2z" : "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8m-8 8v-2c0-3 4-5 8-5s8 2 8 5v2z");
+          svg.append(path); box.append(svg);
+          if (c.avatar) {
+            const img = h("img", { alt: "", loading: "lazy", referrerPolicy: "no-referrer" });
+            img.addEventListener("error", () => img.remove(), { once:true });
+            img.src = c.avatar; box.append(img);
+          }
+          return box;
+        }
+        let result = null;
+        const update = () => {
+          summary.textContent = `${chosen.size} destinatarios · ${chosen.size * count} stickers individuales`;
+          send.disabled = !chosen.size;
+        };
+        const render = () => {
+          list.replaceChildren();
+          const q = search.value.toLocaleLowerCase().trim();
+          const matches = chats.filter(c => c.title.toLocaleLowerCase().includes(q) || c.key.split("@")[0].includes(q));
+          list.append(h("div", { class: "recipient-heading" }, q ? "Resultados" : "Chats recientes"));
+          for (const c of matches.slice(0, 150)) {
+            const check = h("input", { type: "checkbox", checked: chosen.has(c.key), ariaLabel: c.title });
+            check.addEventListener("change", () => {
+              if (check.checked) chosen.set(c.key, c); else chosen.delete(c.key);
+              update();
+            });
+            list.append(h("label", { class: "recipient-row" }, check, avatar(c), h("div", { class: "recipient-info" }, h("div", { class: "recipient-name" }, c.title), h("div", { class: "recipient-sub" }, c.subtitle))));
+          }
+          if (!matches.length) list.append(h("div", { class: "muted" }, "Sin resultados"));
+          if (matches.length > 150) list.append(h("div", { class: "muted" }, "Busca por nombre para ver más conversaciones."));
+        };
+        search.addEventListener("input", render);
+        cancel.addEventListener("click", () => dialog.close());
+        send.addEventListener("click", () => { result = [...chosen.values()]; dialog.close(); });
+        dialog.addEventListener("close", () => { dialog.remove(); resolve(result); }, { once: true });
+        panel.append(dialog);
+        try { render(); update(); dialog.showModal(); } catch (e) { dialog.remove(); reject(e); }
+      });
+    }
+
     function makePacks() {
       let packs = [];
       let visible = false;
@@ -1762,6 +1845,9 @@
       let activePlayBtn = null;
       let playbackVersion = 0;
       let sending = false;
+      let batchActive = false;
+      const selected = new Set();
+      const checks = new Map();
       let transferring = false;
       let deleting = false;
       const locked = () => G.busy || creating || sending || deleting || transferring;
@@ -1841,6 +1927,11 @@
         class: "status"
       });
 
+      const selectAll = h("button", { class: "sec", textContent: "Seleccionar todos" });
+      const batchSend = h("button", { class: "act", textContent: "Elegir destinatarios", disabled: true });
+      const batchCancel = h("button", { class: "sec", textContent: "Cancelar pendientes", style: "display:none" });
+      const batchCount = h("span", { class: "muted", textContent: "0 seleccionados" });
+      const batchBar = h("div", { class: "row" }, selectAll, batchCount, batchSend, batchCancel);
       const detail = h("div", {
         class: "library-detail",
         style: "display:none"
@@ -1853,6 +1944,7 @@
             class: "library-info"
           }, detailTitle, detailCount), exportBtn
         ),
+        batchBar,
         detailStatus,
         stickerGrid
       );
@@ -1932,50 +2024,73 @@
         }
       });
 
+      selectAll.addEventListener("click", () => {
+        if (locked()) return;
+        const all = selected.size !== checks.size;
+        selected.clear();
+        for (const [id, check] of checks) {
+          check.checked = all;
+          if (all) selected.add(id);
+        }
+        api.refresh();
+      });
+      batchCancel.addEventListener("click", () => {
+        if (!batchActive) return;
+        G.abort?.abort();
+        batchCancel.disabled = true;
+        detailStatus.textContent = "Cancelando pendientes; el envío en curso puede terminar…";
+      });
+      batchSend.addEventListener("click", async () => {
+        if (locked() || !selected.size) return;
+        const ids = [...checks.keys()].filter(id => selected.has(id));
+        sending = true;
+        setBusy(true);
+        try {
+          const recipients = await chooseRecipients(ids.length);
+          if (!recipients?.length) return;
+          stopPlayback();
+          batchActive = true;
+          batchCancel.disabled = false;
+          api.refresh();
+          const total = ids.length * recipients.length;
+          let sent = 0, failed = 0, uncertain = 0, issue = "";
+          await run("enviar-multiple", async signal => {
+            for (const recipient of recipients) {
+              if (signal.aborted) break;
+              const result = await WAAS.wa.publishBatch(ids, {
+                chat: recipient.chat, signal,
+                onProgress: (r, text) => {
+                  if (!signal.aborted) detailStatus.textContent = `${sent + r.sent.length}/${total} · ${recipient.title} · ${text}`;
+                }
+              });
+              sent += result.sent.length;
+              failed += result.failed.length;
+              uncertain += result.uncertain.length;
+              issue = (result.uncertain[0] || result.failed[0])?.error || "";
+              if (issue || signal.aborted) break;
+            }
+          });
+          // Evitar repetir automáticamente envíos parciales a destinatarios ya atendidos.
+          selected.clear();
+          for (const check of checks.values()) check.checked = false;
+          detailStatus.textContent = `${sent}/${total} confirmados · ${total-sent-failed-uncertain} pendientes · ${failed} fallidos · ${uncertain} sin confirmar` + (issue ? ` · ${issue}` : "");
+          log("info", "packs:envio-multiple", { total, enviados: sent, fallidos: failed, inciertos: uncertain });
+        } catch (error) {
+          detailStatus.textContent = "Error: " + error.message;
+        } finally {
+          batchActive = false;
+          sending = false;
+          setBusy(false);
+        }
+      });
+
       async function sendStoredSticker(id, button) {
         if (locked()) return;
-
-        sending = true;
-        button.disabled = true;
-        button.textContent = "Enviando…";
-
-        stopPlayback();
-
-        try {
-          await run("enviar", async () => {
-            const stored = await WAAS.packs.getSticker(id);
-
-            if (!stored?.webp || !stored?.ogg) {
-              throw new Error("Sticker incompleto");
-            }
-
-            await WAAS.wa.publish({
-              webp: stored.webp,
-              ogg: stored.ogg,
-              info: stored.info
-            }, {
-              destino: "abierto",
-              abrirReenviar: false,
-              onProgress: text => {
-                detailStatus.textContent = text;
-              }
-            });
-          });
-
-          detailStatus.textContent = "Sticker enviado correctamente.";
-
-          log("info", "packs:sticker-enviado", { id });
-
-        } catch (error) {
-          detailStatus.textContent =
-            "Error al enviar: " + error.message;
-
-        } finally {
-          sending = false;
-          button.disabled = false;
-          button.textContent = "Enviar";
-          api.refresh();
-        }
+        selected.clear();
+        for (const [key, check] of checks) check.checked = key === id;
+        selected.add(id);
+        api.refresh();
+        batchSend.click();
       }
 
       async function removeStoredSticker(sticker) {
@@ -2106,6 +2221,9 @@
         previewObserver = null;
 
         stickerGrid.textContent = "";
+        selected.clear();
+        checks.clear();
+        api.refresh();
 
         for (const url of previewUrls) {
           URL.revokeObjectURL(url);
@@ -2215,9 +2333,17 @@
               removeStoredSticker(sticker);
             });
 
+            const check = h("input", { type: "checkbox", title: "Seleccionar " + sticker.name });
+            checks.set(sticker.id, check);
+            check.addEventListener("change", () => {
+              if (locked()) { check.checked = selected.has(sticker.id); return; }
+              if (check.checked) selected.add(sticker.id); else selected.delete(sticker.id);
+              api.refresh();
+            });
             const card = h("div", {
               class: "library-sticker"
             },
+              h("label", { class: "chk" }, check, "Seleccionar"),
               preview,
 
               h("div", {
@@ -2481,6 +2607,13 @@
           importBtn.disabled = backBtn.disabled = busy;
           exportBtn.disabled = busy || !currentPack?.stickerCount;
           stickerGrid.querySelectorAll("button").forEach(btn => { btn.disabled = busy; });
+          for (const check of checks.values()) check.disabled = busy;
+          selectAll.disabled = busy || !checks.size;
+          selectAll.textContent = checks.size && selected.size === checks.size ? "Deseleccionar todos" : "Seleccionar todos";
+          batchCount.textContent = `${selected.size} seleccionados`;
+          batchSend.disabled = busy || !selected.size;
+
+          batchCancel.style.display = batchActive ? "" : "none";
         },
 
         stop() {
