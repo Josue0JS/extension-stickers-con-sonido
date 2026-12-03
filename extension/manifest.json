@@ -34,6 +34,8 @@
         "src/decoder.js",
         "src/convert.js",
         "src/wa.js",
+        "src/pack.js",
+        "lib/fflate.bundle.js",
         "src/ui.js",
         "src/main.js"
       ],

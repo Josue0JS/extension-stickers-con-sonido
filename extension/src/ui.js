@@ -83,6 +83,295 @@
   summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
   .logbox { max-height: 150px; overflow: auto; font: 11px/1.35 ui-monospace, Consolas, monospace; background: var(--bg); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; margin-top: 6px; }
   .logbox .e { color: var(--err); } .logbox .w { color: var(--warn); }
+  .pack-dialog {
+  width: min(440px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 16px 48px rgba(0,0,0,.35);
+  font-size: 14px;
+}
+
+.pack-dialog::backdrop {
+  background: rgba(0,0,0,.65);
+}
+
+.pack-dialog header {
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 16px 0;
+}
+
+.pack-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+  text-align: left;
+  transition: border-color .15s, background .15s;
+}
+
+.pack-option:hover {
+  border-color: var(--accent);
+}
+
+.pack-option.selected {
+  border-color: var(--accent);
+  background: rgba(0,168,132,.12);
+}
+
+.pack-folder {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(0,168,132,.12);
+  font-size: 22px;
+}
+
+.pack-option-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.pack-check {
+  color: var(--accent);
+  font-size: 18px;
+}
+
+.pack-dialog input[type=text] {
+  width: 100%;
+  padding: 10px 12px;
+  margin: 6px 0 10px;
+  border-radius: 8px;
+}
+
+.pack-dialog input:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.pack-new {
+  width: 100%;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pack-new-form {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.pack-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 16px 0;
+}
+
+.pack-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+  .library {
+  padding: 16px 0;
+}
+
+.library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.library-header h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.library-search {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  background: var(--card);
+  color: var(--fg);
+}
+
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.library-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color .15s;
+}
+
+.library-card:hover {
+  border-color: var(--accent);
+}
+
+.library-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: rgba(0,168,132,.12);
+  color: var(--accent);
+}
+
+.library-info {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-name {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.library-arrow {
+  color: var(--accent);
+  font-size: 24px;
+}
+
+.library-empty {
+  text-align: center;
+  padding: 36px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+}
+
+.library-new-form {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  margin-bottom: 16px;
+}
+
+.library-new-form input {
+  width: 100%;
+  margin-bottom: 10px;
+}.library-detail {
+  padding: 4px 0;
+}
+
+.library-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.library-detail-header h3 {
+  margin: 0 0 4px;
+}
+
+.library-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.library-sticker {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  min-width: 0;
+}
+
+.library-sticker-preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: rgba(128,128,128,.06);
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.library-sticker-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.library-sticker-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 5px;
+}
+
+.library-sticker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.library-sticker-actions button {
+  flex: 1;
+  font-size: 12px;
+}.library-danger {
+  padding: 9px 16px;
+  border: 1px solid #e05252;
+  border-radius: 20px;
+  background: rgba(224,82,82,.12);
+  color: #e05252;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-danger:hover {
+  background: rgba(224,82,82,.22);
+}
   `;
 
   function h(tag, props, ...children) {
@@ -164,7 +453,7 @@
     attachStyles(root);
 
     // Estado compartido: solo puede haber una operación a la vez en todo el panel.
-    const G = { busy: false, forms: [], refreshTabs: () => {} };
+    const G = { busy: false, forms: [], refreshTabs: () => { } };
     const setBusy = (b) => { G.busy = b; G.forms.forEach((f) => f.refresh()); G.refreshTabs(); };
     const run = async (name, fn) => {
       const ac = new AbortController();
@@ -486,8 +775,8 @@
           const label = !c || c.estado === "fuera" ? "·" : c.estado === "no" ? "✕" : (isAuto ? "★" : "") + Math.round(c.est / 1000);
           const title = !c || c.estado === "fuera" ? "No disponible para este tramo"
             : c.estado === "no" ? `≈ ${fmtB(c.estMin)} aun con la calidad mínima: supera ${fmtB(an.maxBytes || 1e6)}`
-            : c.estado === "baja" ? `≈ ${fmtB(c.est)} con la calidad normal: se bajará la calidad para que quepa`
-            : `≈ ${fmtB(c.est)}`;
+              : c.estado === "baja" ? `≈ ${fmtB(c.est)} con la calidad normal: se bajará la calidad para que quepa`
+                : `≈ ${fmtB(c.est)}`;
           return h("td", null, h("button", {
             class: (c ? c.estado : "fuera") + (isSel ? " sel" : ""), textContent: label, title, disabled: !can,
             onclick: () => { f.sel = { side, fps }; renderGrid(); api.onUpdate(); },
@@ -529,7 +818,7 @@
 
       const api = {
         body,
-        onUpdate: () => {},
+        onUpdate: () => { },
         setProgress: (frac) => { calcBar.style.display = frac > 0 ? "" : "none"; calcBarIn.style.width = Math.round(frac * 100) + "%"; },
         refresh() {
           const has = !!getParams();
@@ -560,6 +849,299 @@
     }
 
     // Crear y enviar: datos del paquete, creación, vista previa y envío.
+    function openPackDialog(defaultName) {
+      return new Promise((resolve, reject) => {
+        let selectedId = null;
+        let packs = [];
+        let busy = false;
+
+        const title = h("h2", null, "Guardar en paquete");
+
+        const closeBtn = h("button", {
+          class: "close",
+          title: "Cerrar",
+          textContent: "×"
+        });
+
+        const list = h("div", {
+          class: "pack-list"
+        });
+
+        const stickerName = h("input", {
+          type: "text",
+          maxLength: 128,
+          placeholder: "Nombre del sticker",
+          value: defaultName || "Sticker"
+        });
+
+        const newPackBtn = h("button", {
+          class: "pack-new",
+          textContent: "+ Crear nuevo paquete"
+        });
+
+        const packName = h("input", {
+          type: "text",
+          maxLength: 128,
+          placeholder: "Nombre del paquete"
+        });
+
+        const packDescription = h("input", {
+          type: "text",
+          maxLength: 256,
+          placeholder: "Descripción (opcional)"
+        });
+
+        const createPackBtn = h("button", {
+          class: "act",
+          textContent: "Crear paquete"
+        });
+
+        const newForm = h("div", {
+          class: "pack-new-form",
+          style: "display:none"
+        },
+          packName,
+          packDescription,
+          createPackBtn
+        );
+
+        const cancelBtn = h("button", {
+          class: "sec",
+          textContent: "Cancelar"
+        });
+
+        const saveBtn = h("button", {
+          class: "act",
+          textContent: "Guardar sticker",
+          disabled: true
+        });
+
+        const message = h("div", {
+          class: "status"
+        });
+
+        const dialog = h("dialog", {
+          class: "pack-dialog"
+        },
+          h("header", null, title, closeBtn),
+
+          h("div", {
+            class: "muted"
+          }, "Selecciona dónde quieres guardar tu sticker con sonido."),
+
+          list,
+          newPackBtn,
+          newForm,
+
+          h("div", {
+            class: "pack-divider"
+          }),
+
+          h("label", null, "Nombre del sticker"),
+          stickerName,
+          message,
+
+          h("div", {
+            class: "pack-actions"
+          }, cancelBtn, saveBtn)
+        );
+
+        dialog.setAttribute(
+          "aria-label",
+          "Guardar en paquete"
+        );
+
+        let selection = null;
+
+        function refreshButtons() {
+          saveBtn.disabled =
+            busy ||
+            !selectedId ||
+            !stickerName.value.trim();
+
+          createPackBtn.disabled = busy;
+          newPackBtn.disabled = busy;
+          cancelBtn.disabled = busy;
+          closeBtn.disabled = busy;
+        }
+
+        function renderPacks() {
+          list.textContent = "";
+
+          if (!packs.length) {
+            list.append(h("div", {
+              class: "muted"
+            }, "Todavía no tienes paquetes. Crea uno nuevo."));
+          }
+
+          for (const pack of packs) {
+            const selected = pack.id === selectedId;
+
+            const option = h("button", {
+              class: "pack-option" +
+                (selected ? " selected" : ""),
+              type: "button",
+              disabled: busy,
+
+              onclick: () => {
+                selectedId = pack.id;
+                renderPacks();
+              }
+            },
+              h("div", {
+                class: "pack-folder"
+              }, "📁"),
+
+              h("div", {
+                class: "grow"
+              },
+                h("div", {
+                  class: "pack-option-title"
+                }, pack.name),
+
+                h("div", {
+                  class: "muted"
+                }, pack.description || "Paquete de stickers"),
+
+                h("div", {
+                  class: "muted"
+                }, `${pack.stickerCount || 0} stickers`)
+              ),
+
+              h("span", {
+                class: "pack-check"
+              }, selected ? "●" : "○")
+            );
+
+            option.setAttribute(
+              "aria-pressed",
+              String(selected)
+            );
+
+            list.append(option);
+          }
+
+          refreshButtons();
+        }
+
+        async function loadPacks() {
+          packs = await WAAS.packs.getPacks();
+
+          if (!packs.some(p => p.id === selectedId)) {
+            selectedId = packs[0]?.id || null;
+          }
+
+          renderPacks();
+        }
+
+        newPackBtn.addEventListener("click", () => {
+          const visible = newForm.style.display !== "none";
+
+          newForm.style.display = visible ? "none" : "";
+
+          if (!visible) packName.focus();
+        });
+
+        createPackBtn.addEventListener("click", async () => {
+          if (busy) return;
+
+          const name = packName.value.trim();
+
+          if (!name) {
+            message.textContent = "Escribe un nombre para el paquete.";
+            return;
+          }
+
+          busy = true;
+          message.textContent = "Creando paquete…";
+          renderPacks();
+
+          try {
+            const pack = await WAAS.packs.createPack(
+              name,
+              packDescription.value.trim()
+            );
+
+            selectedId = pack.id;
+
+            await loadPacks();
+
+            packName.value = "";
+            packDescription.value = "";
+            newForm.style.display = "none";
+
+            message.textContent = "Paquete creado correctamente.";
+
+          } catch (error) {
+            message.textContent = "Error: " + error.message;
+          } finally {
+            busy = false;
+            renderPacks();
+          }
+        });
+
+        stickerName.addEventListener(
+          "input",
+          refreshButtons
+        );
+
+        saveBtn.addEventListener("click", () => {
+          if (busy || !selectedId) return;
+
+          const pack = packs.find(
+            p => p.id === selectedId
+          );
+
+          if (!pack || !stickerName.value.trim()) return;
+
+          selection = {
+            pack,
+            name: stickerName.value.trim()
+          };
+
+          dialog.close();
+        });
+
+        cancelBtn.addEventListener("click", () => {
+          if (!busy) dialog.close();
+        });
+
+        closeBtn.addEventListener("click", () => {
+          if (!busy) dialog.close();
+        });
+
+        dialog.addEventListener("cancel", (event) => {
+          if (busy) event.preventDefault();
+        });
+
+        dialog.addEventListener("close", () => {
+          dialog.remove();
+          resolve(selection);
+        }, { once: true });
+
+        panel.append(dialog);
+
+        busy = true;
+        refreshButtons();
+
+        try {
+          dialog.showModal();
+        } catch (error) {
+          dialog.remove();
+          reject(error);
+          return;
+        }
+
+        loadPacks()
+          .catch(error => {
+            message.textContent = "Error: " + error.message;
+          })
+          .finally(() => {
+            busy = false;
+            renderPacks();
+          });
+      });
+    }
     function makeCreate({ fmt, getBase }) {
       const META_KEY = "waas-metadatos";
       const packInput = h("input", { type: "text", maxLength: 128, placeholder: "Ej.: Mis memes" });
@@ -583,11 +1165,25 @@
         h("option", { value: "propio", textContent: "Guardar en mi chat (Tú) y abrir Reenviar" }));
       const sendBtn = h("button", { class: "act", textContent: "Enviar" });
       const dlBtn = h("button", { class: "sec", textContent: "Descargar .webp y .ogg" });
+      const savePackBtn = h("button", {
+        class: "sec",
+        textContent: "Guardar en paquete"
+      });
       const staleNote = h("div", { class: "stale", style: "display:none;margin-top:8px" },
         "Cambiaste algo después de crear este sticker. Pulsa «Crear sticker con los cambios»; si lo envías ahora, se envía la versión anterior.");
       const resultBox = h("div", { class: "result" }, resImg, h("div", null, resAudio, h("div", { class: "row" }, togetherBtn), resInfo));
-      const result = h("div", { style: "display:none" }, staleNote, resultBox,
-        h("div", { class: "row", style: "margin-top:10px" }, destSel, sendBtn, dlBtn));
+      const result = h("div", { style: "display:none" },
+        staleNote,
+        resultBox,
+        h("div", {
+          class: "row",
+          style: "margin-top:10px"
+        }, destSel, sendBtn, dlBtn),
+        h("div", {
+          class: "row",
+          style: "margin-top:8px"
+        }, savePackBtn)
+      );
       const c = { result: null, key: null, urls: [] };
       const setStatus = (txt, frac, isErr) => {
         status.textContent = txt || "";
@@ -669,6 +1265,53 @@
           setStatus("Error al enviar: " + e.message, 0, true);
         }
       });
+      let savingPack = false;
+
+      savePackBtn.addEventListener("click", async () => {
+        if (!c.result || G.busy || savingPack) return;
+
+        const currentResult = c.result;
+
+        savingPack = true;
+        savePackBtn.disabled = true;
+
+        try {
+          const selected = await openPackDialog(getBase());
+
+          if (!selected) return;
+
+          const { pack, name } = selected;
+
+          setStatus("Guardando sticker en paquete…");
+
+          await WAAS.packs.addSticker(
+            pack.id,
+            currentResult,
+            name
+          );
+
+          setStatus(
+            `Sticker guardado en ${pack.name}`,
+            1
+          );
+
+          log("info", "packs:sticker-guardado", {
+            paquete: pack.name,
+            webpBytes: currentResult.webp.size,
+            oggBytes: currentResult.ogg.size
+          });
+
+        } catch (error) {
+          setStatus(
+            "Error al guardar: " + error.message,
+            0,
+            true
+          );
+        } finally {
+          savingPack = false;
+          api.refresh();
+        }
+      });
       dlBtn.addEventListener("click", () => {
         if (!c.result) return;
         const base = getBase();
@@ -684,8 +1327,8 @@
             h("div", { class: "meta" }, h("span", null, "Paquete"), packInput, h("span", null, "Autor"), authorInput)),
           h("div", { class: "row" }, createBtn, cancelBtn), h("div", { class: "bar" }, barIn), status, result,
         ],
-        onSent: () => {},
-        onUpdate: () => {},
+        onSent: () => { },
+        onUpdate: () => { },
         setStatus, clear, loadMeta,
         get hasResult() { return !!c.result; },
         refresh() {
@@ -696,6 +1339,8 @@
           staleNote.style.display = stale ? "" : "none";
           resultBox.style.opacity = stale ? ".45" : "";
           sendBtn.disabled = G.busy || !c.result;
+          savePackBtn.disabled =
+            G.busy || !c.result || savingPack;
           cancelBtn.style.display = G.busy && api.isActive() ? "" : "none";
         },
         isActive: () => true,
@@ -928,7 +1573,800 @@
     }
 
     // ============================================================ panel
-    G.forms = [videoForm(), imageForm(), mixForm()];
+
+    function confirmPackAction(title, description) {
+      return new Promise((resolve, reject) => {
+        let accepted = false;
+
+        const cancelBtn = h("button", {
+          class: "sec",
+          textContent: "Cancelar"
+        });
+
+        const confirmBtn = h("button", {
+          class: "library-danger",
+          textContent: "Eliminar"
+        });
+
+        const dialog = h("dialog", {
+          class: "pack-dialog"
+        },
+          h("header", null,
+            h("h2", null, title)
+          ),
+          h("div", {
+            class: "muted"
+          }, description),
+
+          h("div", {
+            class: "pack-actions"
+          }, cancelBtn, confirmBtn)
+        );
+
+        cancelBtn.addEventListener("click", () => {
+          dialog.close();
+        });
+
+        confirmBtn.addEventListener("click", () => {
+          accepted = true;
+          dialog.close();
+        });
+
+        dialog.addEventListener("close", () => {
+          dialog.remove();
+          resolve(accepted);
+        }, { once: true });
+
+        panel.append(dialog);
+
+        try {
+          dialog.showModal();
+        } catch (error) {
+          dialog.remove();
+          reject(error);
+        }
+      });
+    }
+
+    function makePacks() {
+      let packs = [];
+      let visible = false;
+      let loading = false;
+      let creating = false;
+      let dirty = true;
+      let currentPack = null;
+      let detailVersion = 0;
+      const previewUrls = new Set();
+      let activeAudio = null;
+      let activeAudioUrl = null;
+      let activePlayBtn = null;
+      let playbackVersion = 0;
+      let sending = false;
+      let transferring = false;
+      let deleting = false;
+      const locked = () => G.busy || creating || sending || deleting || transferring;
+      const importInput = h("input", { type: "file", accept: ".waaspack", style: "display:none" });
+      const importBtn = h("button", { class: "sec", textContent: "Importar paquete" });
+      const exportBtn = h("button", { class: "sec", textContent: "Exportar paquete", disabled: true });
+
+      const newBtn = h("button", {
+        class: "act",
+        textContent: "+ Nuevo paquete"
+      });
+
+      const search = h("input", {
+        class: "library-search",
+        type: "search",
+        placeholder: "Buscar paquete..."
+      });
+
+      const nameInput = h("input", {
+        type: "text",
+        maxLength: 128,
+        placeholder: "Nombre del paquete"
+      });
+
+      const descInput = h("input", {
+        type: "text",
+        maxLength: 256,
+        placeholder: "Descripción (opcional)"
+      });
+
+      const createBtn = h("button", {
+        class: "act",
+        textContent: "Crear paquete"
+      });
+
+      const cancelBtn = h("button", {
+        class: "sec",
+        textContent: "Cancelar"
+      });
+
+      const newForm = h("div", {
+        class: "library-new-form",
+        style: "display:none"
+      },
+        nameInput,
+        descInput,
+        h("div", { class: "row" },
+          cancelBtn,
+          createBtn
+        )
+      );
+
+      const list = h("div", {
+        class: "library-list"
+      });
+
+      const status = h("div", {
+        class: "status"
+      });
+
+      const backBtn = h("button", {
+        class: "sec",
+        textContent: "← Volver"
+      });
+
+      const detailTitle = h("h3");
+
+      const detailCount = h("div", {
+        class: "muted"
+      });
+
+      const stickerGrid = h("div", {
+        class: "library-sticker-grid"
+      });
+
+      const detailStatus = h("div", {
+        class: "status"
+      });
+
+      const detail = h("div", {
+        class: "library-detail",
+        style: "display:none"
+      },
+        h("div", {
+          class: "library-detail-header"
+        },
+          backBtn,
+          h("div", {
+            class: "library-info"
+          }, detailTitle, detailCount), exportBtn
+        ),
+        detailStatus,
+        stickerGrid
+      );
+
+      const overview = h("div", null,
+        h("div", { class: "library-header" },
+          h("h3", null, "Mis colecciones"),
+          h("div", { class: "library-header-actions" }, importBtn, newBtn)
+        ),
+        importInput,
+        search,
+        newForm,
+        status,
+        list
+      );
+
+      const el = h("div", {
+        class: "library",
+        style: "display:none"
+      },
+        overview,
+        detail
+      );
+
+      function setStatus(text = "", error = false) {
+        status.textContent = text;
+        status.className = "status" + (error ? " err" : "");
+      }
+
+      importBtn.addEventListener("click", () => {
+        if (!locked()) importInput.click();
+      });
+      importInput.addEventListener("change", async () => {
+        const file = importInput.files?.[0];
+        importInput.value = "";
+        if (!file || !visible || locked()) return;
+        transferring = true;
+        importBtn.textContent = "Importando…";
+        setStatus("Validando paquete…");
+        stopPlayback();
+        setBusy(true);
+        try {
+          const pack = await WAAS.packs.importPack(file);
+          search.value = "";
+          dirty = true;
+          await load();
+          setStatus(`Paquete importado: ${pack.name} · ${pack.stickerCount} stickers`);
+          log("info", "packs:importado", { id: pack.id, cantidad: pack.stickerCount });
+        } catch (error) {
+          setStatus("Error al importar: " + error.message, true);
+        } finally {
+          transferring = false;
+          importBtn.textContent = "Importar paquete";
+          setBusy(false);
+        }
+      });
+      exportBtn.addEventListener("click", async () => {
+        if (locked() || !currentPack) return;
+        const pack = currentPack;
+        transferring = true;
+        exportBtn.textContent = "Exportando…";
+        detailStatus.textContent = "Preparando archivo…";
+        stopPlayback();
+        setBusy(true);
+        try {
+          const blob = await WAAS.packs.exportPack(pack.id);
+          const name = pack.name.replace(/[\\/:*?"<>|]/g, "_").trim() || "paquete";
+          download(blob, name + ".waaspack");
+          detailStatus.textContent = "Descarga iniciada · " + fmtB(blob.size);
+          log("info", "packs:exportado", { id: pack.id, bytes: blob.size });
+        } catch (error) {
+          detailStatus.textContent = "Error al exportar: " + error.message;
+        } finally {
+          transferring = false;
+          exportBtn.textContent = "Exportar paquete";
+          setBusy(false);
+        }
+      });
+
+      async function sendStoredSticker(id, button) {
+        if (locked()) return;
+
+        sending = true;
+        button.disabled = true;
+        button.textContent = "Enviando…";
+
+        stopPlayback();
+
+        try {
+          await run("enviar", async () => {
+            const stored = await WAAS.packs.getSticker(id);
+
+            if (!stored?.webp || !stored?.ogg) {
+              throw new Error("Sticker incompleto");
+            }
+
+            await WAAS.wa.publish({
+              webp: stored.webp,
+              ogg: stored.ogg,
+              info: stored.info
+            }, {
+              destino: "abierto",
+              abrirReenviar: false,
+              onProgress: text => {
+                detailStatus.textContent = text;
+              }
+            });
+          });
+
+          detailStatus.textContent = "Sticker enviado correctamente.";
+
+          log("info", "packs:sticker-enviado", { id });
+
+        } catch (error) {
+          detailStatus.textContent =
+            "Error al enviar: " + error.message;
+
+        } finally {
+          sending = false;
+          button.disabled = false;
+          button.textContent = "Enviar";
+          api.refresh();
+        }
+      }
+
+      async function removeStoredSticker(sticker) {
+        if (locked()) return;
+
+        deleting = true;
+        setBusy(true);
+
+        const pack = currentPack;
+
+        try {
+          const accepted = await confirmPackAction(
+            "Eliminar sticker",
+            `¿Quieres eliminar "${sticker.name}" de este paquete? Esta acción no se puede deshacer.`
+          );
+
+          if (!accepted) return;
+
+          stopPlayback();
+
+          await WAAS.packs.deleteSticker(sticker.id);
+
+          dirty = true;
+
+          log("info", "packs:sticker-eliminado", {
+            id: sticker.id
+          });
+
+          if (visible && currentPack?.id === pack?.id) {
+            await openPackDetail(pack);
+
+            detailStatus.textContent =
+              "Sticker eliminado correctamente.";
+          }
+
+        } catch (error) {
+          detailStatus.textContent =
+            "Error al eliminar: " + error.message;
+
+        } finally {
+          deleting = false;
+          setBusy(false);
+        }
+      }
+
+      function stopPlayback() {
+        playbackVersion++;
+
+        if (activeAudio) {
+          activeAudio.pause();
+          activeAudio.removeAttribute("src");
+          activeAudio.load();
+          activeAudio = null;
+        }
+
+        if (activeAudioUrl) {
+          URL.revokeObjectURL(activeAudioUrl);
+          activeAudioUrl = null;
+        }
+
+        if (activePlayBtn) {
+          activePlayBtn.textContent = "▶";
+          activePlayBtn = null;
+        }
+      }
+
+      async function playSticker(id, preview, button) {
+        const wasPlaying = activePlayBtn === button;
+
+        stopPlayback();
+
+        if (wasPlaying) return;
+
+        const version = playbackVersion;
+
+        activePlayBtn = button;
+        button.textContent = "…";
+
+        try {
+          const stored = await WAAS.packs.getSticker(id);
+
+          if (version !== playbackVersion || !visible) return;
+
+          if (!stored?.ogg) {
+            throw new Error("El sticker no contiene audio");
+          }
+
+          activeAudioUrl = URL.createObjectURL(stored.ogg);
+
+          const audio = new Audio(activeAudioUrl);
+
+          activeAudio = audio;
+
+          const img = preview.querySelector("img");
+
+          if (img) {
+            const src = img.src;
+            img.src = "";
+            img.src = src;
+          }
+
+          audio.addEventListener("ended", () => {
+            if (activeAudio === audio) stopPlayback();
+          }, { once: true });
+
+          await audio.play();
+
+          if (version !== playbackVersion) return;
+
+          button.textContent = "■";
+
+        } catch (error) {
+          if (version !== playbackVersion) return;
+
+          stopPlayback();
+
+          detailStatus.textContent =
+            "Error al reproducir: " + error.message;
+        }
+      }
+
+      function releasePreviews() {
+
+        stopPlayback();
+
+        detailVersion++;
+
+        stickerGrid.textContent = "";
+
+        for (const url of previewUrls) {
+          URL.revokeObjectURL(url);
+        }
+
+        previewUrls.clear();
+      }
+
+      function closeDetail() {
+        releasePreviews();
+
+        currentPack = null;
+        detail.style.display = "none";
+        overview.style.display = "";
+
+        dirty = true;
+
+        if (visible) load();
+      }
+
+      async function openPackDetail(pack) {
+        releasePreviews();
+
+        const version = detailVersion;
+
+        currentPack = pack;
+        exportBtn.disabled = true;
+
+        overview.style.display = "none";
+        detail.style.display = "";
+
+        detailTitle.textContent = pack.name;
+        detailCount.textContent = "";
+        detailStatus.textContent = "Cargando stickers…";
+
+        try {
+          const stickers =
+            await WAAS.packs.getStickerSummaries(pack.id);
+
+          if (version !== detailVersion || !visible) return;
+
+          detailCount.textContent =
+            `${stickers.length} ${stickers.length === 1
+              ? "sticker"
+              : "stickers"} con sonido`;
+
+          detailStatus.textContent = "";
+          currentPack = { ...pack, stickerCount: stickers.length };
+          api.refresh();
+
+          if (!stickers.length) {
+            detailStatus.textContent =
+              "Este paquete todavía no tiene stickers.";
+            return;
+          }
+
+          for (const sticker of stickers) {
+            if (version !== detailVersion || !visible) return;
+
+            const preview = h("div", {
+              class: "library-sticker-preview"
+            }, "Cargando…");
+
+            const info = sticker.info || {};
+            const playBtn = h("button", {
+              class: "sec",
+              textContent: "▶",
+              title: "Reproducir sonido"
+            });
+
+            const sendBtn = h("button", {
+              class: "sec",
+              textContent: "Enviar",
+              title: "Enviar al chat abierto"
+            });
+
+            const deleteBtn = h("button", {
+              class: "sec",
+              textContent: "×",
+              title: "Eliminar sticker"
+            });
+
+            playBtn.addEventListener("click", () => {
+              if (locked()) return;
+
+              playSticker(sticker.id, preview, playBtn);
+            });
+
+            sendBtn.addEventListener("click", () => {
+              if (deleting) return;
+
+              sendStoredSticker(sticker.id, sendBtn);
+            });
+
+            deleteBtn.addEventListener("click", () => {
+              removeStoredSticker(sticker);
+            });
+
+            const card = h("div", {
+              class: "library-sticker"
+            },
+              preview,
+
+              h("div", {
+                class: "library-sticker-name",
+                title: sticker.name
+              }, sticker.name),
+
+              h("div", {
+                class: "muted"
+              }, `${info.lado || "?"} px · ${info.fps ? info.fps + " fps" : "Fijo"
+              }`),
+
+              h("div", {
+                class: "muted"
+              }, "♫ Audio incluido"),
+
+              h("div", {
+                class: "library-sticker-actions"
+              },
+                playBtn,
+                sendBtn,
+                deleteBtn
+              )
+            );
+
+            stickerGrid.append(card);
+            api.refresh();
+
+            // Recuperar un sticker a la vez.
+            const stored = await WAAS.packs.getSticker(
+              sticker.id
+            );
+
+            if (version !== detailVersion || !visible) return;
+
+            if (!stored?.webp) {
+              preview.textContent = "Sin vista previa";
+              continue;
+            }
+
+            const url = URL.createObjectURL(stored.webp);
+
+            previewUrls.add(url);
+
+            preview.textContent = "";
+
+            preview.append(
+              h("img", {
+                src: url,
+                alt: sticker.name,
+                loading: "lazy"
+              })
+            );
+          }
+
+        } catch (error) {
+          if (version !== detailVersion) return;
+
+          detailStatus.textContent =
+            "Error al cargar stickers: " + error.message;
+        }
+      }
+
+      backBtn.addEventListener("click", () => { if (!locked()) closeDetail(); });
+
+      function render() {
+        list.textContent = "";
+
+        const query = search.value.trim().toLowerCase();
+
+        const filtered = packs.filter(p =>
+          p.name.toLowerCase().includes(query) ||
+          (p.description || "").toLowerCase().includes(query)
+        );
+
+        if (!filtered.length) {
+          list.append(
+            h("div", { class: "library-empty" },
+              h("div", { class: "library-name" },
+                query
+                  ? "No encontramos paquetes"
+                  : "Todavía no tienes paquetes"
+              ),
+              h("div", { class: "muted" },
+                query
+                  ? "Intenta con otro nombre."
+                  : "Crea tu primera colección de stickers con sonido."
+              )
+            )
+          );
+
+          return;
+        }
+
+        for (const pack of filtered) {
+          const count = pack.stickerCount || 0;
+
+          const card = h("div", {
+            class: "library-card",
+            tabIndex: 0
+          },
+            h("div", {
+              class: "library-icon"
+            }, "📁"),
+
+            h("div", {
+              class: "library-info"
+            },
+              h("div", {
+                class: "library-name"
+              }, pack.name),
+
+              h("div", {
+                class: "muted"
+              }, pack.description || "Paquete de stickers"),
+
+              h("div", {
+                class: "muted"
+              }, `${count} ${count === 1 ? "sticker" : "stickers"}`)
+            ),
+
+            h("span", {
+              class: "library-arrow"
+            }, "›")
+          );
+
+          const openPack = () => {
+            if (locked()) return;
+
+            openPackDetail(pack);
+
+            log("info", "packs:seleccionado", {
+              id: pack.id,
+              nombre: pack.name,
+              cantidad: count
+            });
+          };
+
+          card.setAttribute("role", "button");
+
+          card.addEventListener("click", openPack);
+
+          card.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openPack();
+            }
+          });
+
+          list.append(card);
+        }
+      }
+
+      async function load() {
+        if (loading) {
+          dirty = true;
+          return;
+        }
+
+        loading = true;
+
+        try {
+          do {
+            dirty = false;
+
+            packs = await WAAS.packs.getPacks();
+
+            if (visible) render();
+
+          } while (dirty && visible);
+
+        } catch (error) {
+          dirty = true;
+
+          setStatus(
+            "Error al cargar paquetes: " + error.message,
+            true
+          );
+
+        } finally {
+          loading = false;
+        }
+      }
+
+      search.addEventListener("input", render);
+
+      newBtn.addEventListener("click", () => {
+        if (locked()) return;
+
+        newForm.style.display = "";
+        nameInput.focus();
+      });
+
+      cancelBtn.addEventListener("click", () => {
+        if (creating) return;
+
+        newForm.style.display = "none";
+        nameInput.value = "";
+        descInput.value = "";
+      });
+
+      createBtn.addEventListener("click", async () => {
+        if (locked()) return;
+
+        const name = nameInput.value.trim();
+
+        if (!name) {
+          setStatus("Escribe un nombre para el paquete.", true);
+          return;
+        }
+
+        creating = true;
+        setBusy(true);
+
+        try {
+          await WAAS.packs.createPack(
+            name,
+            descInput.value.trim()
+          );
+
+          nameInput.value = "";
+          descInput.value = "";
+          newForm.style.display = "none";
+
+          setStatus("Paquete creado correctamente.");
+
+          dirty = true;
+          await load();
+
+        } catch (error) {
+          setStatus(
+            "Error al crear paquete: " + error.message,
+            true
+          );
+
+        } finally {
+          creating = false;
+          setBusy(false);
+        }
+      });
+
+      const api = {
+        id: "packs",
+        title: "Mis paquetes",
+        el,
+
+        show(active) {
+          visible = active;
+          el.style.display = active ? "" : "none";
+
+          if (active) {
+            dirty = true;
+            load();
+          } else {
+            closeDetail();
+          }
+        },
+
+        refresh() {
+          const busy = locked();
+          newBtn.disabled = createBtn.disabled = cancelBtn.disabled = busy;
+          nameInput.disabled = descInput.disabled = search.disabled = busy;
+          importBtn.disabled = backBtn.disabled = busy;
+          exportBtn.disabled = busy || !currentPack?.stickerCount;
+          stickerGrid.querySelectorAll("button").forEach(btn => { btn.disabled = busy; });
+        },
+
+        stop() {
+          visible = false;
+          closeDetail();
+          dirty = true;
+        }
+      };
+
+      return api;
+    }
+    G.forms = [
+      videoForm(),
+      imageForm(),
+      mixForm(),
+      makePacks()
+    ];
     const TAB_KEY = "waas-pestana";
     let active = Math.max(0, G.forms.findIndex((f) => f.id === store.get(TAB_KEY, "video")));
     const tabBtns = G.forms.map((f, i) => h("button", { textContent: f.title, onclick: () => selectTab(i) }));
@@ -941,7 +2379,7 @@
       G.forms[i].refresh();
       log("info", "ui:pestana", { pestana: G.forms[i].id });
     }
-    G.refreshTabs = () => tabBtns.forEach((b, i) => { b.classList.toggle("on", i === active); b.disabled = G.busy && i !== active; });
+    G.refreshTabs = () => tabBtns.forEach((b, i) => { b.classList.toggle("on", i === active); b.disabled = G.busy; });
 
     const logBox = h("div", { class: "logbox" });
     const tools = h("details", null, h("summary", null, "Herramientas de prueba (registro, diagnóstico)"),
