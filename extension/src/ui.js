@@ -538,6 +538,7 @@
     const G = { busy: false, forms: [], refreshTabs: () => { } };
     const setBusy = (b) => { G.busy = b; G.forms.forEach((f) => f.refresh()); G.refreshTabs(); };
     const run = async (name, fn) => {
+      if (G.abort) throw new Error("Ya hay una operación en curso");
       const ac = new AbortController();
       G.abort = ac;
       setBusy(true);
@@ -699,7 +700,7 @@
         if (t.url) URL.revokeObjectURL(t.url);
         t.url = URL.createObjectURL(file);
         Object.assign(t, { dur: duration, offset, start: 0, end: Math.min(duration, DEFAULT_LEN), playhead: 0, peaks, peakMax });
-        media.addEventListener("loadeddata", () => seekTo(0), { once: true });
+        media.onloadeddata = () => { media.onloadeddata = null; seekTo(0); };
         media.src = t.url;
         changed();
         requestAnimationFrame(drawWave);
@@ -708,7 +709,9 @@
         stop();
         if (t.url) URL.revokeObjectURL(t.url);
         t.url = null;
+        media.onloadeddata = null;
         media.removeAttribute("src");
+        media.load();
         Object.assign(t, { dur: 0, start: 0, end: 0, playhead: 0, peaks: null });
         changed();
         drawWave();
@@ -1328,7 +1331,7 @@
         if (frac != null) barIn.style.width = Math.round(frac * 100) + "%";
       };
       const revoke = () => { c.urls.forEach((u) => URL.revokeObjectURL(u)); c.urls = []; };
-      const clear = () => { c.result = null; c.key = null; result.style.display = "none"; resultBox.style.display = "none"; placeholder.style.display = ""; resAudio.pause(); ++waveVersion; revoke(); setStatus("", 0); };
+      const clear = () => { c.result = null; c.key = null; result.style.display = "none"; resultBox.style.display = "none"; placeholder.style.display = ""; resAudio.pause(); resAudio.removeAttribute("src"); resAudio.load(); resImg.removeAttribute("src"); ++waveVersion; revoke(); setStatus("", 0); };
 
       createBtn.addEventListener("click", async () => {
         if (!fmt.ready) return;
@@ -1381,10 +1384,10 @@
       });
 
       sendBtn.addEventListener("click", async () => {
-        if (!c.result) return;
+        if (!c.result || G.busy) return;
         const dest = destSel.value;
         try {
-          await run("enviar", async () => {
+          const published = await run("enviar", async (signal) => {
             // Aplica el paquete y el autor escritos ahora (pueden haber cambiado después de crear).
             const i = c.result.info;
             if (packInput.value.trim() !== (i.paquete || "") || authorInput.value.trim() !== (i.autor || "")) {
@@ -1393,13 +1396,14 @@
               log("info", "metadatos:actualizados", { paquete: i.paquete, autor: i.autor, webpBytes: c.result.webp.size });
             }
             saveMeta();
-            await WAAS.wa.publish(c.result, {
+            return await WAAS.wa.publish(c.result, {
+              signal,
               destino: dest === "propio" ? "propio" : "abierto",
               abrirReenviar: dest !== "abierto-solo",
               onProgress: (t) => setStatus(t),
             });
           });
-          setStatus(dest === "abierto-solo" ? "Enviado." : "Enviado. Elige en el diálogo los chats a los que reenviarlo.", 1);
+          setStatus(published.forwardOpened ? "Enviado. Elige los chats para reenviar." : dest === "abierto-solo" ? "Enviado." : "Enviado al chat inicial. Puedes reenviarlo manualmente.", 1);
           api.onSent();
         } catch (e) {
           setStatus("Error al enviar: " + e.message, 0, true);
@@ -2048,6 +2052,8 @@
         try {
           const recipients = await chooseRecipients(ids.length);
           if (!recipients?.length) return;
+          selected.clear();
+          for (const check of checks.values()) check.checked = false;
           stopPlayback();
           batchActive = true;
           batchCancel.disabled = false;
@@ -2076,7 +2082,7 @@
           detailStatus.textContent = `${sent}/${total} confirmados · ${total-sent-failed-uncertain} pendientes · ${failed} fallidos · ${uncertain} sin confirmar` + (issue ? ` · ${issue}` : "");
           log("info", "packs:envio-multiple", { total, enviados: sent, fallidos: failed, inciertos: uncertain });
         } catch (error) {
-          detailStatus.textContent = "Error: " + error.message;
+          detailStatus.textContent = "Error: " + error.message + (batchActive ? " · Revisa los chats antes de repetir el envío." : "");
         } finally {
           batchActive = false;
           sending = false;

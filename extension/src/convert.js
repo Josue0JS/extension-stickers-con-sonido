@@ -42,6 +42,13 @@
   }
 
   // ---------------------------------------------------------------- video
+  function disposeVideo(v) {
+    v.onloadeddata = null; v.onerror = null;
+    v.pause(); v.remove(); v.removeAttribute("src"); v.load();
+    if (v._waasUrl) URL.revokeObjectURL(v._waasUrl);
+    v._waasUrl = null;
+  }
+
   function loadVideo(file) {
     return new Promise((resolve, reject) => {
       const v = document.createElement("video");
@@ -49,20 +56,25 @@
       v.playsInline = true;
       v.preload = "auto";
       const url = URL.createObjectURL(file);
-      const timer = setTimeout(() => reject(new Error("Tiempo agotado cargando el video")), 30000);
+      let settled = false;
+      const fail = (error) => { if (settled) return; settled = true; clearTimeout(timer); disposeVideo(v); reject(error); };
+      const timer = setTimeout(() => fail(new Error("Tiempo agotado cargando el video")), 30000);
       v.onloadeddata = async () => {
+        v.onloadeddata = null;
         clearTimeout(timer);
+        try {
         // Algunos videos recortados conservan marcas de tiempo que no empiezan en 0
         // (p. ej. empiezan en 130 s). Chrome se posiciona en el primer cuadro: ese es el desfase.
         v._waasOffset = Number.isFinite(v.currentTime) ? v.currentTime : 0;
         if (v.readyState < 4) {
-          await new Promise((r) => { const t = setTimeout(r, 5000); v.addEventListener("canplaythrough", () => { clearTimeout(t); r(); }, { once: true }); });
+          await new Promise((r) => { const t = setTimeout(done, 5000); function done() { clearTimeout(t); v.removeEventListener("canplaythrough", done); r(); } v.addEventListener("canplaythrough", done, { once: true }); });
         }
         // Chrome solo corrige la duración cuando llega al final del archivo: se salta al final
         // mientras la duración siga creciendo, y luego se vuelve al inicio.
         const seekWait = (t) => new Promise((r) => {
-          const to = setTimeout(r, 3000);
-          v.addEventListener("seeked", () => { clearTimeout(to); r(); }, { once: true });
+          const to = setTimeout(() => { v.removeEventListener("seeked", done); r(); }, 3000);
+          v.addEventListener("seeked", done, { once: true });
+          function done() { clearTimeout(to); v.removeEventListener("seeked", done); r(); }
           v.currentTime = t;
         });
         const initialDuration = v.duration;
@@ -74,12 +86,13 @@
         }
         await seekWait(v._waasOffset);
         if (v.duration !== initialDuration) log("info", "video:duracion-corregida", { inicial: initialDuration, final: v.duration, desfase: v._waasOffset });
-        resolve(v);
+        if (!settled) { settled = true; v.onerror = null; resolve(v); }
+        } catch (error) { fail(error); }
       };
       v.onerror = () => {
         clearTimeout(timer);
         const e = v.error;
-        reject(new Error("El navegador no pudo leer el video" + (e ? ` (código ${e.code}: ${e.message || "formato no soportado"})` : "")));
+        fail(new Error("El navegador no pudo leer el video" + (e ? ` (código ${e.code}: ${e.message || "formato no soportado"})` : "")));
       };
       v.src = url;
       v._waasUrl = url;
@@ -114,7 +127,7 @@
       const offset = v._waasOffset || 0;
       return { duration: v.duration - offset, offset, width: v.videoWidth, height: v.videoHeight };
     } finally {
-      URL.revokeObjectURL(v._waasUrl);
+      disposeVideo(v);
     }
   }
 
@@ -155,7 +168,7 @@
         v.pause();
         v.remove();
         if (err) {
-          for (const s of new Set(slots.filter(Boolean).concat(last ? [last] : []))) s.bmpPromise.then((b) => b.close());
+          for (const s of new Set(slots.filter(Boolean).concat(last ? [last] : []))) s.bmpPromise.then((b) => b.close(), () => {});
           return reject(err);
         }
         while (next < n && last) slots[next++] = last;
@@ -167,7 +180,7 @@
           const med = d.slice().sort((a, b) => a - b)[d.length >> 1] || 0;
           const gaps = med > 0 ? d.filter((x) => x > 2.5 * med).length : 0;
           if (gaps / d.length > 0.15) {
-            for (const s of new Set(slots.filter(Boolean))) s.bmpPromise.then((b) => b.close());
+            for (const s of new Set(slots.filter(Boolean))) s.bmpPromise.then((b) => b.close(), () => {});
             return reject(new Error(`La reproducción perdió cuadros (${gaps} saltos de ${d.length})`));
           }
         }
@@ -185,7 +198,7 @@
         while (next < n && T[next] < mt - 1e-4) {
           if (last) { slots[next++] = last; last.used = true; } else { pendingFirst++; next++; }
         }
-        if (last && !last.used) last.bmpPromise.then((b) => b.close());
+        if (last && !last.used) last.bmpPromise.then((b) => b.close(), () => {});
         last = snap(v);
         if (pendingFirst) { for (let i = 0; i < pendingFirst; i++) slots[i] = last; last.used = true; pendingFirst = 0; }
         if (onProgress && presented % 10 === 0) onProgress(`Leyendo cuadros ${next}/${n}`, next / n);
@@ -207,6 +220,7 @@
     const snap = makeSnapper(side, mode);
     const maxT = Math.max(0, v.duration - 0.001);
     const slots = [];
+    try {
     for (let i = 0; i < n; i++) {
       checkAbort(signal);
       // Se toma el cuadro en la mitad de cada intervalo: si el salto cae justo en el borde entre
@@ -218,6 +232,10 @@
       if (onProgress && (i % 5 === 0 || i === n - 1)) onProgress(`Leyendo cuadros ${i + 1}/${n}`, (i + 1) / n);
     }
     return { slots, presented: n };
+    } catch (error) {
+      await Promise.allSettled(slots.map(s => s.bmpPromise.then(b => b.close())));
+      throw error;
+    }
   }
 
   // Por defecto se salta cuadro por cuadro: es más lento pero exacto (cada instante recibe su cuadro).
@@ -311,7 +329,7 @@
         } catch (e) {
           if ((e && e.name === "AbortError") || i === methods.length - 1) throw e;
           log("info", "video:captura-respaldo", { fallo: metodo, motivo: String(e && e.message || e) });
-          URL.revokeObjectURL(v._waasUrl);
+          disposeVideo(v);
           v = await loadVideo(file);
         }
       }
@@ -328,9 +346,7 @@
       if (offset > 0) log("info", "video:desfase", `El video empieza en ${offset.toFixed(3)} s; se compensó`);
       return frames;
     } finally {
-      URL.revokeObjectURL(v._waasUrl);
-      v.removeAttribute("src");
-      v.load();
+      disposeVideo(v);
     }
   }
 
@@ -353,9 +369,8 @@
     const type = imageType(file);
     if (!(await ImageDecoder.isTypeSupported(type))) throw new Error("El navegador no puede leer imágenes " + type);
     const dec = new ImageDecoder({ data: await file.arrayBuffer(), type });
-    await dec.completed;
-    await dec.tracks.ready;
-    return dec;
+    try { await dec.completed; await dec.tracks.ready; return dec; }
+    catch (error) { dec.close(); throw error; }
   }
 
   // Duración de cada cuadro. Los navegadores muestran a 100 ms los cuadros de GIF que dicen durar
@@ -407,11 +422,14 @@
       for (let j = 0; j < needed.length; j++) {
         checkAbort(signal);
         const { image } = await dec.decode({ frameIndex: needed[j] });
-        const s = snap(image);
-        image.close();
+        let s;
+        try { s = snap(image); } finally { image.close(); }
         byIndex.set(needed[j], { bmp: await s.bmpPromise, fp: s.fp });
         if (onProgress && (j % 5 === 0 || j === needed.length - 1)) onProgress(`Leyendo cuadros del GIF ${j + 1}/${needed.length}`, (j + 1) / needed.length);
       }
+    } catch (error) {
+      for (const frame of byIndex.values()) frame.bmp.close();
+      throw error;
     } finally {
       dec.close();
     }
@@ -920,17 +938,17 @@
       },
       error: (e) => { encError = e; },
     });
+    try {
     enc.configure(config);
     const BLOCK = 960 * 50;
     for (let i = 0; i < pcm.length; i += BLOCK) {
       const n = Math.min(BLOCK, pcm.length - i);
       const data = new Float32Array(pcm.subarray(i, i + n));
       const ad = new AudioData({ format: "f32-planar", sampleRate: SAMPLE_RATE, numberOfFrames: n, numberOfChannels: 1, timestamp: Math.round((i / SAMPLE_RATE) * 1e6), data });
-      enc.encode(ad);
-      ad.close();
+      try { enc.encode(ad); } finally { ad.close(); }
     }
     await enc.flush();
-    enc.close();
+    } finally { if (enc.state !== "closed") enc.close(); }
     if (encError) throw encError;
     let preSkip = 312;
     if (description && description.length >= 12 && String.fromCharCode(...description.subarray(0, 8)) === "OpusHead") {
