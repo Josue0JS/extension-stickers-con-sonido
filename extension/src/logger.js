@@ -13,7 +13,7 @@
 
   function maskIds(s) {
     // Oculta números largos (teléfonos, ids de grupo) dejando los 3 últimos dígitos.
-    return s.replace(/\d{7,}/g, (m) => "…" + m.slice(-3));
+    return s.replace(/https?:\/\/[^\s]+/gi, "[url]").replace(/\d{7,}/g, "[id]");
   }
 
   function sanitize(value, depth = 0) {
@@ -31,9 +31,10 @@
     if (typeof value === "function") return "[función " + (value.name || "anónima") + "]";
     if (Array.isArray(value)) return value.slice(0, 50).map((v) => sanitize(v, depth + 1));
     if (typeof value === "object") {
-      const out = {};
+      const out = Object.create(null);
       let n = 0;
       for (const k of Object.keys(value)) {
+        if (/^(?:__proto__|constructor|prototype|name|nombre|title|formattedTitle|mediaKey|encFilehash|filehash|directPath|token|password|authorization|cookie)$/i.test(k)) continue;
         if (n++ > 60) { out["…"] = "más claves omitidas"; break; }
         try { out[k] = sanitize(value[k], depth + 1); } catch (e) { out[k] = "[no legible]"; }
       }
@@ -112,7 +113,7 @@
       const timer = setTimeout(() => { window.removeEventListener("message", onMsg); resolve(null); }, 3000);
       function onMsg(ev) {
         const d = ev.data;
-        if (ev.source !== window || !d || d.__waas !== "logResponse" || d.reqId !== reqId) return;
+        if (ev.source !== window || ev.origin !== location.origin || !d || d.__waas !== "logResponse" || d.reqId !== reqId) return;
         clearTimeout(timer);
         window.removeEventListener("message", onMsg);
         resolve(d.log || []);
@@ -122,5 +123,5 @@
     });
   };
 
-  log("info", "logger:listo", { version: WAAS.VERSION, url: location.href, ua: navigator.userAgent });
+  log("info", "logger:listo", { version: WAAS.VERSION, url: location.origin, ua: navigator.userAgent });
 })();
