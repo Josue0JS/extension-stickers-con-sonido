@@ -532,16 +532,16 @@
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     // Firma rasterizada al tamaño final: también cuenta en la estimación de peso.
     const side = canvas.width;
-    const size = Math.max(5, Math.round(side * 0.047));
-    const margin = Math.max(2, Math.round(side * 0.025));
+    const size = Math.max(5, Math.round(side * 0.03125));
+    const margin = Math.max(2, Math.round(side * 0.0078125));
     ctx.save();
-    ctx.font = `600 ${size}px Arial, sans-serif`;
+    ctx.font = `500 ${size}px Arial, sans-serif`;
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(0.8, size * 0.095);
+    ctx.lineWidth = Math.max(0.8, size * 0.07);
     ctx.strokeStyle = "rgba(0,0,0,.88)";
-    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.fillStyle = "rgba(255,255,255,.85)";
     ctx.strokeText("FalxxiVacaxionesMor", side - margin, side - margin, side - 2 * margin);
     ctx.fillText("FalxxiVacaxionesMor", side - margin, side - margin, side - 2 * margin);
     ctx.restore();
@@ -735,7 +735,7 @@
     for (let i = 0; i < qList.length; i++) {
       const q = qList[i];
       // Con la muestra del análisis se salta directo a una calidad que probablemente quepa.
-      if (best && an.sampleBytes && i < qList.length - 1) {
+      if (best && an.sampleBytes?.[side] && i < qList.length - 1) {
         const ratio = sampleAvg(an, side, q) / sampleAvg(an, side, best.q);
         if (ratio > 0 && best.bytes.length * ratio > maxBytes * 0.98) { attempts.push({ q, saltado: true, previsto: Math.round(best.bytes.length * ratio) }); continue; }
       }
@@ -1067,7 +1067,7 @@
   //   "independiente" cada uno conserva su duración (WhatsApp no exige que coincidan).
   // Si la animación es más larga que el audio, con "repetir"/"congelar" se corta al largo del audio.
   // Una imagen fija siempre dura lo que el audio.
-  async function analyze({ file, start = 0, duration, mode = "ajustar", visual, audio, fit = "repetir", pack = false, onProgress, signal }) {
+  async function analyze({ file, start = 0, duration, mode = "ajustar", visual, audio, fit = "repetir", pack = false, fastAuto = false, onProgress, signal }) {
     if (!visual) visual = { kind: "video", file, start, dur: duration };
     if (!audio) audio = { file: visual.file, start: visual.start, dur: visual.dur };
     const prog = onProgress || (() => { });
@@ -1105,6 +1105,7 @@
       ? await captureAnimation(visual.file, capDur, captureFps, captureSide, mode, capProg, signal)
       : await captureFrames(visual.file, visual.start || 0, capDur, captureFps, captureSide, mode, capProg, signal);
     const frames = fitTimeline(captured, capDur, dur, captureFps, fit);
+    try {
     const sides = allowed.filter((x) => x <= captureSide);
     const fpsList = FPS_LIST.filter((x) => x <= captureFps);
     // Cuadros distintos para cada fps (los repetidos se fusionan y casi no pesan).
@@ -1135,7 +1136,9 @@
 
     const analysisStart = performance.now();
 
+    let bestSafeScore = -Infinity;
     for (const side of sides) {
+      if (fastAuto && fpsList.every(fps => score(side, fps) <= bestSafeScore)) break;
       sampleBytes[side] = {};
 
       const currentSample =
@@ -1171,6 +1174,11 @@
           currentSample.length;
       }
 
+      for (const fps of fpsList) {
+        if ((sampleBytes[side][Q_BY_SIDE[side]] + 32) * distinct[fps] + 400 <= safeBytes) {
+          bestSafeScore = Math.max(bestSafeScore, score(side, fps));
+        }
+      }
       prog(
         "Calculando opciones…",
         0.8 + (0.2 * ++done) / sides.length
@@ -1178,7 +1186,9 @@
     }
 
     log("info", "analizar:adaptativo", {
-      resoluciones: sides.length,
+      resoluciones: done,
+      resolucionesDisponibles: sides.length,
+      automaticoRapido: fastAuto,
       muestrasCompletas: sample.length,
       operaciones: totalEncodes,
       ms: Math.round(performance.now() - analysisStart)
@@ -1187,7 +1197,10 @@
     const overhead = 32; // cabecera ANMF + chunk
     const cells = [];
     for (const side of SIDES) for (const fps of FPS_LIST) {
-      if (!sampleBytes[side] || distinct[fps] == null) { cells.push({ side, fps, estado: "fuera" }); continue; }
+      if (!sampleBytes[side] || distinct[fps] == null) {
+        cells.push({ side, fps, estado: fastAuto && sides.includes(side) && distinct[fps] != null ? "sin-estimar" : "fuera", score: score(side, fps) });
+        continue;
+      }
       const n = distinct[fps];
       const est = (sampleBytes[side][Q_BY_SIDE[side]] + overhead) * n + 400;
       const estMin = (sampleBytes[side][Q_MIN] + overhead) * n + 400;
@@ -1215,6 +1228,10 @@
     });
     prog("Opciones listas", 1);
     return an;
+    } catch (error) {
+      release({ frames });
+      throw error;
+    }
   }
 
   function release(an) {
@@ -1323,7 +1340,7 @@
       const candidates = [{ side, fps }];
       if (automatic) {
         const alternatives = an.cells.filter(x => x.estado !== "fuera" && x.side <= side && x.fps <= fps && (x.side !== side || x.fps !== fps));
-        alternatives.sort((a,b) => (a.estado === "no") - (b.estado === "no") || b.score - a.score);
+        alternatives.sort((a,b) => (a.estado === "no" || a.estado === "sin-estimar") - (b.estado === "no" || b.estado === "sin-estimar") || b.score - a.score);
         // Bounded fallback: one near candidate, then progressively smaller options.
         for (const x of [alternatives[0], ...[320, 256, 192, 128, 64].map(s => alternatives.find(x => x.side <= s && x.fps <= 15))]) {
           if (x && !candidates.some(y => y.side === x.side && y.fps === x.fps)) candidates.push(x);

@@ -901,7 +901,7 @@
         async prepare(signal, onProgress) {
           const p = getParams();
           if (grid && manual.checked) return { an: f.an, side: f.sel.side, fps: f.sel.fps, audio: p.audio, temp: false, automatic: false };
-          const an = await WAAS.analyze({ ...p, mode: f.mode, pack: grid && packOn(), signal, onProgress });
+          const an = await WAAS.analyze({ ...p, mode: f.mode, pack: grid && packOn(), fastAuto: true, signal, onProgress });
           if (!an.auto) { WAAS.release(an); throw new Error("Acorta el tramo para que el sticker quepa en 1 MB."); }
           return { an, side: an.auto.side, fps: an.auto.fps, audio: p.audio, temp: true, automatic: true };
         },
@@ -1311,6 +1311,7 @@
         clear();
         try {
           const k = fmt.fullKey();
+          const started = performance.now();
           const res = await run("crear", async (signal) => {
             const p = await fmt.prepare(signal, (t, f) => setStatus("Analizando archivo…", f * 0.3));
             try {
@@ -1323,6 +1324,7 @@
               if (p.temp) WAAS.release(p.an);
             }
           });
+          log("info", "crear:tiempo-completo", { ms: Math.round(performance.now() - started), conversionMs: res.info.msTotal, lado: res.info.lado, fps: res.info.fps, bytes: res.info.webpBytes });
           c.result = res;
           c.key = k;
           revoke();
