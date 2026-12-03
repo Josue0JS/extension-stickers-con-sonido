@@ -4,7 +4,7 @@
   const WAAS = (window.WAAS = window.WAAS || {});
   if (WAAS.log) return;
 
-  WAAS.VERSION = "0.8.0";
+  WAAS.VERSION = "1.0.0";
   WAAS.sessionId = Math.random().toString(36).slice(2, 10);
   WAAS.entries = [];
   WAAS.activeRun = null; // id de la operación en curso (crear/enviar)
@@ -12,7 +12,7 @@
   const listeners = new Set();
 
   function maskIds(s) {
-    // Oculta números largos (teléfonos, ids de grupo) dejando los 3 últimos dígitos.
+    // Oculta números largos y URLs HTTP(S).
     return s.replace(/https?:\/\/[^\s]+/gi, "[url]").replace(/\d{7,}/g, "[id]");
   }
 
@@ -57,7 +57,7 @@
     try { window.postMessage({ __waas: "log", entry }, location.origin); } catch (e) { /* sin bridge */ }
     // Solo console.debug: console.warn/error harían aparecer el evento en la página de errores de
     // chrome://extensions como si fuera un fallo de la extensión. El nivel queda en el registro.
-    console.debug("[WAAS]", level, event, entry.data ?? "");
+    if (WAAS.debug === true) console.debug("[WAAS]", level, event, entry.data ?? "");
     for (const l of listeners) { try { l(entry); } catch (e) { /* ignorar */ } }
     return entry;
   }
